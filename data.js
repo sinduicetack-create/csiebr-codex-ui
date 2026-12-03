@@ -77,6 +77,11 @@
     { n: '烹飪社', prof: {}, note: '可「檢查毒物」（耗耐力 30），下毒傷害兩倍，合成食物有經驗值' }
   ];
 
+  const BR_CLUBS = [
+    ...['排球社', '足球社', '棒球社'].map(n => ({ n, prof: { 投: 20 } })),
+    { n: '茶道社', prof: {} }
+  ];
+
   // ===== 原版物品表（tools/build_items.py 從原站共筆整理 → items_orig.js）=====
   const O = G.BR_ORIG || (typeof require !== 'undefined' ? (require('./items_orig.js'), G.BR_ORIG) : null);
   const ITEMS = {};
@@ -121,6 +126,7 @@
     '大天使的氣息': { k: 'HB', e: 1000, d: 2 },
     '大天兵的氣息': { k: 'HB', e: 10000, d: 2 }
   });
+  ITEMS['★月影翩翩吸運符★'] = { k: 'DO', e: 1, d: 1 };
   ITEMS['毒物判定指南'] = { k: 'DA', e: 1, d: 30 };
   ITEMS['攜行用腰包'] = { k: 'DO', e: 1, d: 30 };
   ITEMS['挫冰'] = Object.assign(ITEMS['挫冰'] || {}, { k: 'HS', e: 35, d: 2 });
@@ -176,6 +182,29 @@
     { n: '雷雨', da: -0.07, dd: -0.1, f: -1, f2: -0.7 }, { n: '雪', da: -0.1, dd: -0.15, f: -0.5, f2: 1 }, { n: '霧', da: 0, dd: -0.2, f: 1, f2: -1 }, { n: '濃霧', da: 0.5, dd: -0.3, f: 0, f2: -1 }
   ];
 
+
+  // 《大逃殺》小說白岩中學三年B班，依男女座號排列。道具使用現有遊戲的對應品。
+  // undefined 沿用隨機分發；空陣列表示原作未領取分發道具。
+  const BR_STUDENTS = Object.entries({
+    M: [
+      ['赤松義生', ['十字弓']], ['飯島敬太', ['菜刀']], ['大木立道', ['斧']],
+      ['織田敏憲', ['防彈背心']], ['川田章吾', ['☆霰彈槍☆']], ['桐山和雄', ['刀']],
+      ['国信慶時', []], ['倉元洋二', ['兩刃小刀']], ['黒長博', ['大紙扇']],
+      ['笹川竜平', ['★英格拉姆M10輕機槍★']], ['杉村弘樹', ['簡易軍用雷達']], ['瀬戸豊', ['叉子']],
+      ['滝口優一郎', ['金屬棒']], ['月岡彰', ['手槍']], ['七原秋也', ['軍用小刀']],
+      ['新井田和志', undefined, '足球社'], ['沼井充', ['手槍']], ['旗上忠勝', ['☆S&W M19‧357左輪槍☆'], '棒球社'],
+      ['三村信史', ['★M92F手槍★'], '籃球社'], ['元渕恭一', ['手槍']], ['山本和彦', ['☆哥爾德357左輪手槍☆']]
+    ],
+    F: [
+      ['稲田瑞穂', ['兩刃小刀']], ['内海幸枝', ['☆強力白朗寧手槍9mm☆'], '排球社'], ['江藤惠', ['小刀']],
+      ['小川さくら', ['筆刀']], ['金井泉', ['炸彈']], ['北野雪子', ['飛鏢']],
+      ['日下友美子', [{ n: '手榴彈', d: 2 }]], ['琴弾加代子', ['☆S&W M59自動手槍☆'], '茶道社'], ['榊祐子', ['特殊警棒', '毒藥']],
+      ['清水比呂乃', ['手槍']], ['相馬光子', ['★光子的鐮刀★']], ['谷沢はるか', undefined, '排球社'],
+      ['千草貴子', ['冰錐'], '田徑社'], ['天堂真弓', ['雙截棍']], ['中川典子', ['☆回力鏢☆']],
+      ['中川有香', ['手槍']], ['野田聡美', ['☆烏茲衝鋒槍☆']], ['藤吉文世', []],
+      ['松井知里', ['★IMI手槍★']], ['南佳織', ['★機槍 P230 9mm★']], ['矢作好美', ['★柯爾特式自動手槍45口徑★']]
+    ]
+  }).flatMap(([sex, students]) => students.map(([name, gear, club], index) => ({ name, sex, seat: index + 1, gear, club })));
 
   const FAM = ['林', '陳', '張', '黃', '吳', '劉', '蔡', '楊', '許', '鄭', '謝', '郭', '洪', '曾', '邱', '廖', '賴', '周', '葉', '蘇', '莊', '呂', '江', '何', '蕭', '羅', '高', '潘', '簡', '朱', '鍾', '游', '彭', '詹', '胡', '施', '沈', '余', '盧', '梁', '趙', '顏', '柯', '翁', '魏', '孫', '戴', '范', '方', '宋'];
   const GIV_M = ['柏翰', '冠宇', '承恩', '宇軒', '家豪', '俊傑', '品睿', '子翔', '昱廷', '彥廷', '哲瑋', '宥辰', '建宏', '志明', '維哲', '書豪', '奕辰', '思源', '允中', '立揚', '士銘', '凱文', '仲平', '博文', '冠廷', '景翔', '晉嘉', '德瑞', '紹安', '浩然'];
@@ -239,5 +268,5 @@
   // 地圖：2022 原站 map.cgi（Wayback 20220928083507）的格子：[底圖, 地點圖示]；禁區疊 m_danger.gif、下一波疊 m_warn.png
   const MAP_TILES = [[["o_ocean.jpg", null], ["a2.jpg", "x_n_sea.gif"], ["o_ocean.jpg", null], ["o_ocean.jpg", null], ["o_ocean.jpg", null], ["o_ocean.jpg", null], ["o_ocean.jpg", null], ["a8.jpg", null], ["a9.jpg", null], ["aa.jpg", null]], [["o_ocean.jpg", null], ["b2.jpg", null], ["b3.jpg", null], ["b4.jpg", "x_n_street.gif"], ["b5.jpg", null], ["o_ocean.jpg", null], ["b7.jpg", null], ["b8.jpg", null], ["b9.jpg", null], ["ba.jpg", null]], [["c1.jpg", null], ["c2.jpg", null], ["o_grass.jpg", "x_n_gov.gif"], ["o_grass.jpg", "x_postoffice.gif"], ["c5.jpg", "x_f_house.gif"], ["c6.jpg", "x_temple_1.gif"], ["c7.jpg", null], ["c8.jpg", null], ["c9.jpg", null], ["o_ocean.jpg", null]], [["d1.jpg", null], ["o_grass.jpg", null], ["o_grass.jpg", null], ["o_grass.jpg", "x_pool_1.gif"], ["o_grass.jpg", null], ["o_grass.jpg", "x_school_1.gif"], ["d7.jpg", null], ["d8.jpg", null], ["o_ocean.jpg", null], ["o_ocean.jpg", null]], [["e1.jpg", null], ["o_grass.jpg", "x_w_temple.gif"], ["o_grass.jpg", null], ["o_grass.jpg", "x_hotel.gif"], ["e5.jpg", "x_mountain.gif"], ["e6.jpg", null], ["e7.jpg", "x_tunnel.gif"], ["e8.jpg", null], ["e9.jpg", null], ["o_ocean.jpg", null]], [["f1.jpg", null], ["o_grass.jpg", "x_w_street.gif"], ["o_grass.jpg", null], ["o_grass.jpg", null], ["f5.jpg", null], ["f6.jpg", null], ["f7.jpg", null], ["o_grass.jpg", null], ["f9.jpg", "x_temple_2.gif"], ["o_ocean.jpg", null]], [["g1.jpg", null], ["g2.jpg", null], ["o_grass.jpg", "x_school_2.gif"], ["o_grass.jpg", null], ["g5.jpg", null], ["g6.jpg", "x_s_temple.gif"], ["g7.jpg", null], ["o_grass.jpg", null], ["g9.jpg", null], ["ga.jpg", null]], [["o_ocean.jpg", null], ["h2.jpg", null], ["h3.jpg", null], ["o_grass.jpg", "x_forest.gif"], ["o_grass.jpg", null], ["o_grass.jpg", "x_pool_2.gif"], ["o_grass.jpg", null], ["o_grass.jpg", null], ["h9.jpg", null], ["ha.jpg", null]], [["o_ocean.jpg", null], ["i2.jpg", null], ["i3.jpg", null], ["i4.jpg", null], ["i5.jpg", null], ["o_grass.jpg", "x_s_street.gif"], ["i7.jpg", "x_hospital.gif"], ["i8.jpg", null], ["i9.jpg", null], ["ia.jpg", "x_l_house.gif"]], [["o_ocean.jpg", null], ["o_ocean.jpg", null], ["o_ocean.jpg", null], ["o_ocean.jpg", null], ["j5.jpg", null], ["j6.jpg", "x_s_sea.gif"], ["j7.jpg", null], ["o_ocean.jpg", null], ["o_ocean.jpg", null], ["o_ocean.jpg", null]]];
 
-  G.BRDATA = { START_W, START_X, RAND_LO, RAND_HI, TOUHOU, PROF_KEYS, AREAS, SCHOOL, CLINIC, OLDSCHOOL, KIND_LABEL, WKIND, ITEMS, RECIPES, CLUBS, BASIC_POL, BATTLE_POL, WEATHERS, SHOP, FAM, GIV_M, GIV_F, PERS, PHRASES, LASTS, MOTTOS, CHAT, FLAVOR_EXPLORE, ICONS, NPC_ICONS, MAP_TILES };
+  G.BRDATA = { START_W, START_X, RAND_LO, RAND_HI, TOUHOU, PROF_KEYS, AREAS, SCHOOL, CLINIC, OLDSCHOOL, KIND_LABEL, WKIND, ITEMS, RECIPES, CLUBS, BR_CLUBS, BASIC_POL, BATTLE_POL, WEATHERS, SHOP, BR_STUDENTS, FAM, GIV_M, GIV_F, PERS, PHRASES, LASTS, MOTTOS, CHAT, FLAVOR_EXPLORE, ICONS, NPC_ICONS, MAP_TILES };
 })(typeof window !== 'undefined' ? window : globalThis);

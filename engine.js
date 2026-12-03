@@ -27,6 +27,7 @@
     return Object.assign(it, extra || {});
   }
   const isFood = it => it && (it.k === 'HH' || it.k === 'HS' || it.k === 'HB');
+  const hasPoisonClubBonus = club => club === '烹飪社' || club === '茶道社';
   const poisonTools = new Set(['毒藥', '幽靈的毒藥']);
   const isPoisonTool = it => !!it && poisonTools.has(it.n);
   const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
@@ -81,14 +82,22 @@
     const df = DIFF[s.diff];
     const ai = !o.isP;
     const k = ai ? df.st : 1;
-    const club = (o.club && D.CLUBS.find(c => c.n === o.club)) || pick(D.CLUBS);
+    const club = D.CLUBS.find(c => c.n === o.club)
+      || D.BR_CLUBS.find(c => c.n === o.originalClub)
+      || pick(D.CLUBS);
     const a = {
       id, sex, no, isP: !!o.isP, name: o.name, por: o.por, th: o.th || null, pers: o.pers || null,
       phrase: o.phrase || pick(D.PHRASES), last: o.last || pick(D.LASTS), motto: o.motto || pick(D.MOTTOS),
       lv: 1, exp: 0, mhp: ai ? df.hp : 100, msta: 300, att: 0, def: 0, // regist.cgi：攻 50+r、防 100-r（r=0～24）、體 100、耐 300
       // 原站共筆：制服／水手服 5/30（男女有別）；說明書：麵包×2、水×2、隨機一份武器（防彈背心、雷達等特殊物品也算這一份）
       w: null, eq: { DB: mkItem(sex === 'F' ? '水手服' : '制服'), DH: null, DA: null, DF: null, DO: null },
-      items: (() => { const w = mkItem(R() < D.START_W.length / (D.START_W.length + D.START_X.length) ? pick(D.START_W) : pick(D.START_X)); return [mkItem('麵包'), mkItem('水'), w, w && w.k === 'WG' ? mkItem('子彈') : null, null]; })(), // regist.cgi：配到槍時附子彈
+      items: (() => {
+        const gear = o.gear
+          ? o.gear.map(item => typeof item === 'string' ? mkItem(item) : mkItem(item.n, { d: item.d }))
+          : [mkItem(R() < D.START_W.length / (D.START_W.length + D.START_X.length) ? pick(D.START_W) : pick(D.START_X))];
+        if (gear.some(item => item && item.k === 'WG')) gear.push(mkItem('子彈'));
+        return [mkItem('麵包'), mkItem('水'), gear[0] || null, gear[1] || null, gear[2] || null];
+      })(),
       prof: { 毆: 0, 斬: 0, 槍: 0, 投: 0, 爆: 0 }, money: o.isP ? 5000 : ri(200, 1500), club: club.n,
       pol: 0, bpol: 0, inj: [], poison: 0, poisonBy: null, area: D.SCHOOL, alive: true, kills: 0,
       rest: null, nextAct: 0, dealt: 0, team: null, ignore: {}, campPhase: 0
@@ -116,17 +125,28 @@
       deathNotesFound: 0,
       ps: { explores: 0, moves: 0, found: 0, taken: 0 }
     };
-    const sex = reg.sex === 'F' ? 'F' : 'M';
-    // 同學是 41 位幻想鄉少女：全部編女子號（每班 21 號，滿了排到下一班），玩家選男子就是 3年A班 的男子
+    const profile = reg.quickStart ? pick(D.BR_STUDENTS) : null;
+    const sex = (profile ? profile.sex : reg.sex) === 'F' ? 'F' : 'M';
     const nums = { M: [], F: shuffle([...Array(42)].map((_, i) => i + 1)) };
-    const pno = sex === 'M' ? ri(1, 21) : nums.F.pop();
-    if (sex === 'M') nums.F.pop();
+    const pno = profile ? 21 + profile.seat : sex === 'M' ? ri(1, 21) : nums.F[nums.F.length - 1];
+    if (profile && sex === 'F') nums.F.splice(nums.F.indexOf(pno), 1);
+    else nums.F.pop();
     const pers = []; const dist = { aggressive: 7, rebel: 4, cautious: 6, looter: 6, hider: 6, camper: 7, poisoner: 5 };
     for (const k in dist) for (let i = 0; i < dist[k]; i++) pers.push(k);
     shuffle(pers);
-    const used = new Set([((reg.fam || '') + (reg.giv || ''))]);
+    const name = profile ? profile.name : (reg.fam || '無名') + (reg.giv || '氏');
+    const used = new Set([name]);
     let id = 0;
-    const player = mkStudent(s, id++, sex, pno, { isP: true, name: ((reg.fam || '無名') + (reg.giv || '氏')), por: reg.por || 0, phrase: reg.phrase, last: reg.last, motto: reg.motto });
+    const player = mkStudent(s, id++, sex, pno, {
+      isP: true, name, por: profile ? profile.seat - 1 : reg.por || 0,
+      club: profile ? profile.club : reg.club, originalClub: profile?.club, gear: profile?.gear,
+      phrase: reg.phrase, last: reg.last, motto: reg.motto
+    });
+    if (!profile && reg.fam === '新都' && reg.giv === '先生') {
+      player.testProfile = true;
+      player.hp = player.mhp = player.sta = player.msta = player.money = 65535;
+      for (const kind of D.PROF_KEYS) player.prof[kind] = 100;
+    }
     s.st.push(player);
     const cast = shuffle(D.TOUHOU.filter(c => !used.has(c.n)));
     // 指定個性的角色先從個性池裡拿走對應的那一張（池子用完就隨機）
@@ -151,7 +171,7 @@
     news(s, `新一輪大逃殺開始。 【天氣:${D.WEATHERS[s.weather || 0].n}】`, 'sys');
     group(s);
     plog(s, '你在分校的教室裡醒來。走廊上傳來同學們一個一個離開的腳步聲。', 'y');
-    plog(s, '出發前可到「特殊 → 福利社」使用開局的 5000 圓。分校和廢校都有福利社，變成禁區後會停止營業。', 'g');
+    plog(s, '出發前可到「特殊 → 福利社」使用開局資金。分校和廢校都有福利社，變成禁區後會停止營業。', 'g');
     plog(s, '那麼，要做什麼呢？');
     return s;
   }
@@ -195,42 +215,54 @@
     return 1 + pol.dd + weather(s).dd + areaMod(a, role).dd;
   }
   function estPower(s, a) { return Math.max(5, power(a) - (a.def + armorSum(a)) * 0.5) * (a.hp / a.mhp + 0.3); } // AI 估算用
-  const aidCost = a => COST.aid;
-  function moveCost(a) { return a.inj.includes('足') ? ri(13, 17) : a.club === '田徑社' ? ri(6, 10) : ri(8, 12); } // lib2 MOVE
-  function exploreCost(a) { return a.inj.includes('足') ? ri(20, 24) : a.club === '田徑社' ? ri(10, 14) : ri(15, 19); } // lib2 SEARCH
+  const FAST_PLAY_MINUTES = 60;
+  const fastPlayOn = s => !!(s.fastPlay && s.gt < s.fastPlay.until);
+  const staminaCost = (s, cost) => fastPlayOn(s) ? Math.ceil(cost / 2) : cost;
 
-  // ---------- 回復 ----------
-  // ---------- 節慶模式 ----------
-  const FEST_MULT = 3, FEST_LEN = 60; // 回復 ×3，持續 60 遊戲分鐘
-  let CUR = null;
-  function festOn(s) { return !!(s.fest && s.gt < s.fest.until); }
-  function setFest(s, on) {
-    if (on) { s.fest = { from: s.gt, until: s.gt + FEST_LEN * MIN }; news(s, `🎉 節慶活動開始！接下來 ${FEST_LEN} 分鐘，所有人的治療／睡眠／靜養回復速度變成 ${FEST_MULT} 倍。`, 'sys'); }
-    else if (s.fest) { s.fest.until = Math.min(s.fest.until, s.gt); news(s, '節慶活動結束了。回復速度恢復正常。', 'sys'); }
+  function moveCost(s, a) {
+    const cost = a.inj.includes('足') ? ri(13, 17) : a.club === '田徑社' ? ri(6, 10) : ri(8, 12);
+    return staminaCost(s, cost);
+  }
+  function exploreCost(s, a) {
+    const cost = a.inj.includes('足') ? ri(20, 24) : a.club === '田徑社' ? ri(10, 14) : ri(15, 19);
+    return staminaCost(s, cost);
+  }
+
+  function fastRestOverlap(s, rest) {
+    return s.fastPlay ? Math.max(0, Math.min(s.gt, s.fastPlay.until) - Math.max(rest.since, s.fastPlay.from)) : 0;
+  }
+
+  function setFastPlay(s, on) {
+    if (on === fastPlayOn(s)) return;
+    for (const a of s.st) {
+      if (a.rest) a.rest.fastMs = (a.rest.fastMs || 0) + fastRestOverlap(s, a.rest);
+    }
+    s.fastPlay = on ? { from: s.gt, until: s.gt + FAST_PLAY_MINUTES * MIN } : null;
+    news(s, on ? '快速遊玩模式啟用。耐力消耗減半，休息時耐力回復加倍。' : '快速遊玩模式已關閉。', 'sys');
   }
   // ---------- 連鬥 ----------
   const RENGO_AT = 10; // 剩下 10 人以下進入連鬥：可以連續攻擊同一個對手
   function rengo(s) { return alive(s).length <= RENGO_AT; }
   function restRate(a) { // 每遊戲分鐘
     let k = 1; if (a.inj.includes('腹')) k *= 0.5; if (a.bpol === 4) k *= 2;
-    if (CUR && festOn(CUR)) k *= FEST_MULT; // 節慶模式：限時加速回復（所有人都適用）
     return { hp: a.mhp / 10 * k, sta: a.msta / 3.5 * k }; // 治療約 4 分回 40；睡眠約 3.5 分睡滿
   }
   function restGain(s, a) {
-    CUR = s;
     if (!a.rest) return { hp: 0, sta: 0, el: 0 };
     const el = (s.gt - a.rest.since) / MIN;
     if (el < MINREST) return { hp: 0, sta: 0, el };
     const r = restRate(a), t = a.rest.type;
+    const bonus = ((a.rest.fastMs || 0) + fastRestOverlap(s, a.rest)) / MIN;
     return {
       hp: (t === '治療' || t === '靜養') ? Math.min(a.mhp - a.hp, Math.floor(r.hp * el)) : 0,
-      sta: (t === '睡眠' || t === '靜養') ? Math.min(a.msta - a.sta, Math.floor(r.sta * el)) : 0, el
+      sta: (t === '睡眠' || t === '靜養') ? Math.min(a.msta - a.sta, Math.floor(r.sta * (el + bonus))) : 0, el
     };
   }
   function applyRest(s, a, end) {
     const g = restGain(s, a);
     a.hp += g.hp; a.sta += g.sta;
-    if (end) a.rest = null; else if (a.rest && g.el >= MINREST) a.rest.since = s.gt;
+    if (end) a.rest = null;
+    else if (a.rest && g.el >= MINREST) { a.rest.since = s.gt; delete a.rest.fastMs; }
     return g;
   }
 
@@ -258,6 +290,7 @@
     else if (cause === 'trap') news(s, `<b>${full(v)}</b> 誤中陷阱而死。 ${last}`, 'kill');
     else if (cause === 'accident') news(s, `<b>${full(v)}</b> 在 ${D.AREAS[v.area].n} 遭遇意外而死。 ${last}`, 'kill');
     else if (cause === 'exec') news(s, `<b>${full(v)}</b> 駭入時機材損壞，頸環爆炸——政府的處刑。 ${last}`, 'forb');
+    else if (cause === 'fortune') news(s, `<b>${full(v)}</b> 抽到凶籤，體力耗盡倒下了。 ${last}`, 'kill');
     else if (cause === 'deathnote') news(s, `<b>${full(v)}</b> 因為死亡筆記本而死。 ${last}`, 'kill');
     else if (cause === 'doomFood') news(s, `${v.name} 使用了大天兵的氣息，真是個天兵。`, 'kill');
     else if (cause === 'lethalFood') news(s, `<b>${full(v)}</b> 吃下了致命道具，倒下了。 ${last}`, 'kill');
@@ -316,7 +349,8 @@
   function levelCheck(s, a, lines) {
     while (a.exp >= nextExp(a.lv)) {
       a.lv++;
-      const h = ri(9, 10), at = ri(3, 5), df = ri(2, 4); // attack.cgi lvuprand
+      const hpRoll = ri(9, 10), at = ri(3, 5), df = ri(2, 4);
+      const h = a.testProfile ? Math.min(hpRoll, Math.max(0, 65535 - a.mhp)) : hpRoll; // attack.cgi lvuprand
       a.mhp += h; a.hp += h; a.att += at; a.def += df; a.sta = Math.min(a.msta, a.sta + 50);
       if (lines) lines.push({ x: `${a.name} 升級了！ [體]+${h} [攻]+${at} [防]+${df}`, c: 'b' });
       else if (a.isP) plog(s, `${a.name} 升級了！ [體]+${h} [攻]+${at} [防]+${df}`, 'b');
@@ -342,7 +376,7 @@
     }
     if (it.p) {
       const by = it.pb !== undefined ? s.st[it.pb] : null;
-      let dmg = Math.round(it.e * (it.poisonPower ?? (by?.club === '烹飪社' ? 2 : 1))); // item1：受到「效果值」傷害，料理部特製 ×2
+      let dmg = Math.round(it.e * (it.poisonPower ?? (hasPoisonClubBonus(by?.club) ? 2 : 1))); // item1：受到「效果值」傷害，料理部特製 ×2
       a.hp -= dmg; a.poison = 1; a.poisonBy = by ? by.id : null;
       if (a.isP) plog(s, `吃下了 ${it.n}……嗚！味道不對，好像被下毒了！ 受到 ${dmg} 點傷害，中毒了！`, 'r');
     } else {
@@ -458,7 +492,7 @@
   }
   function flee(s, a, lines, txt) {
     const ok = safeAreas(s, true); if (!ok.length) return false;
-    const d = pick(ok); a.sta = Math.max(0, a.sta - moveCost(a)); a.area = d;
+    const d = pick(ok); a.sta = Math.max(0, a.sta - moveCost(s, a)); a.area = d;
     if (a.rest) applyRest(s, a, true);
     lines && lines.push({ x: txt || `${a.name} 逃走了！`, c: 'g' });
     return true;
@@ -503,14 +537,14 @@
     else lines.push({ x: `開始與 ${B.name} 戰鬥！` });
     if (opt.msg) lines.push({ x: `${A.name}：「${opt.msg}」`, c: 'm' });
     else if (!A.isP && R() < 0.25) lines.push({ x: `${A.name}：「${A.phrase}」`, c: 'm' });
-    A.sta = Math.max(0, A.sta - COST.attack);
+    A.sta = Math.max(0, A.sta - staminaCost(s, COST.attack));
     const reachOK = canReach(A, B, !!opt.amb); // 攻擊前的武器距離決定能不能反擊
     const kindA = wkind(A), weaponA = wname(A);
     const kindB = wkind(B), weaponB = wname(B);
     strike(s, A, B, 'act', lines, false);
     let bFled = false;
     if (B.hp > 0) {
-      if (!B.npc && B.bpol === 5 && B.sta >= 10 && !(B.rest && B.rest.type === '靜養')) bFled = flee(s, B, lines);
+      if (!B.npc && B.bpol === 5 && B.sta >= staminaCost(s, 10) && !(B.rest && B.rest.type === '靜養')) bFled = flee(s, B, lines);
       else if (R() < counterChance(B)) { if (reachOK) strike(s, B, A, 'bat', lines, true); else lines.push({ x: `${B.name} 不能反擊！` }); }
     }
     const killedB = B.hp <= 0, killedA = A.hp <= 0;
@@ -553,7 +587,7 @@
     const i = +src.slice(3); const it = v.items[i]; v.items[i] = null; return it;
   }
   const freeSlot = a => a.items.findIndex(x => !x);
-  const canCheckPoison = a => a.club === '烹飪社' || a.eq.DA?.n === '毒物判定指南';
+  const canCheckPoison = a => hasPoisonClubBonus(a.club) || a.eq.DA?.n === '毒物判定指南';
   const isCarryPack = item => item?.n === '攜行用腰包' && item.k === 'DO';
   const bagCapacity = a => isCarryPack(a.eq.DO) ? 9 : 5;
 
@@ -665,7 +699,7 @@
   function wantAttack(s, a, b) {
     if (a.npc) return !b.npc;
     if (a.isP || mates(s, a, b)) return false;
-    if (a.sta < COST.attack) return false;
+    if (a.sta < staminaCost(s, COST.attack)) return false;
     const role = hackActive(s) ? hackRole(a) : null;
     if (b.npc) return R() < (role === 'help' ? 0.95 : role === 'spoil' ? (b.hp < b.mhp * 0.25 ? 0.7 : 0.08) : 0.3);
     if (role === 'spoil' && b.area === D.SCHOOL) return R() < 0.9;
@@ -717,7 +751,7 @@
   function aiRengo(s, A, B) {
     if (!rengo(s) || A.isP || B.isP || A.npc || B.npc) return;
     for (let k = 0; k < 3; k++) {
-      if (!A.alive || !B.alive || A.area !== B.area || A.sta < COST.attack || A.hp < A.mhp * 0.3) return;
+      if (!A.alive || !B.alive || A.area !== B.area || A.sta < staminaCost(s, COST.attack) || A.hp < A.mhp * 0.3) return;
       if (R() >= (RENGO_PRESS[A.pers] || 0.5) * (B.hp < B.mhp * 0.4 ? 1.3 : 1)) return;
       fight(s, A, B, {});
     }
@@ -775,12 +809,13 @@
       return mkItem('■DeathNote■');
     }
     if (r >= 0.992 && r < 0.995) return mkItem('大天使的氣息');
+    if (r >= 0.982 && r < 0.992 && pool.includes('御神籤')) return mkItem('★月影翩翩吸運符★');
     // 原版：各區有固定產物，其餘「到處都有」的隨機出現；強力物品較少
     const n = r < 0.03 ? pick(PUNS) : (pool.length && r < 0.6) ? pick(pool) : r < 0.93 ? pick(D.RAND_LO) : pick(D.RAND_HI);
     const it = mkItem(n); if (D.ITEMS[it.n].pun && R() < 0.25) it.p = 1; return it;
   }
   function explore(s, a) {
-    const c = exploreCost(a);
+    const c = exploreCost(s, a);
     if (a.sta < c) { if (a.isP) plog(s, '耐力不足，連探索的力氣都沒有了……先休息或吃點東西吧。', 'r'); return false; }
     a.sta -= c;
     if (a.isP) { s.ps.explores++; plog(s, `在 ${D.AREAS[a.area].n} 四處探索……`); }
@@ -803,7 +838,7 @@
     const say = (x, c) => a.isP && plog(s, x, c);
     say(T[0], 'y');
     if (ev === 'pond') {
-      if (dice === 3) { a.sta = Math.max(0, a.sta - d2); say(`掉下池中了，不過已努力爬回上來！ 耐力減去 ${d2}。`, 'r'); }
+      if (dice === 3) { const loss = staminaCost(s, d2); a.sta = Math.max(0, a.sta - loss); say(`掉下池中了，不過已努力爬回上來！ 耐力減去 ${loss}。`, 'r'); }
       else say(T[4]);
     } else if (dice === 2) { if (!a.inj.includes(T[2])) a.inj.push(T[2]); say(T[1], 'r'); }
     else if (dice === 3) { a.hp -= d2; say(`${T[3]}，受到 ${d2} 傷害！`, 'r'); if (a.hp <= 0) die(s, a, null, 'accident'); }
@@ -862,7 +897,7 @@
     return true;
   }
   function moveTo(s, a, dest) {
-    const c = moveCost(a);
+    const c = moveCost(s, a);
     if (a.sta < c) { if (a.isP) plog(s, '耐力不足，腳已經抬不起來了……', 'r'); return false; }
     if (s.forb.includes(dest) || dest === a.area) return false;
     a.sta -= c; a.area = dest;
@@ -876,7 +911,7 @@
   // ---------- 物品使用（共用） ----------
   const instantTools = new Set([
     '解毒劑', '磨刀石', '賢者的磨刀石', '釘', '鋼釘', '不鏽鋼釘', '超合金釘',
-    '針線包', '子彈', '簡易雷達', '雷達', '電池', '雷達用電池', '■DeathNote■', '阿茲卡班通緝令'
+    '針線包', '子彈', '簡易雷達', '雷達', '電池', '雷達用電池', '■DeathNote■', '阿茲卡班通緝令', '御神籤'
   ]);
   const canUseFound = it => !!it && (it.n === '■軍用雷達■' || (it.d > 0 && (isFood(it) || instantTools.has(it.n) || militaryRadars.has(it.n))));
 
@@ -936,6 +971,35 @@
     plog(s, contacts.length ? `九宮格內有活人的地區：${contacts.join('、')}。` : '附近九宮格沒有偵測到其他活人。', 'g');
   }
 
+  const fortunes = [
+    { name: '大凶', values: [-3, -2, -1] },
+    { name: '凶', values: [-2, -1, 0] },
+    { name: '小吉', values: [0, 1] },
+    { name: '中吉', values: [0, 1, 2], minTotal: 3 },
+    { name: '大吉', values: [1, 2, 3], minTotal: 4 }
+  ];
+
+  function drawFortune(s, a) {
+    const lucky = a.eq.DO?.n === '★月影翩翩吸運符★';
+    const fortune = lucky ? fortunes[fortunes.length - 1] : pick(fortunes);
+    const { name, values, minTotal = -Infinity } = fortune;
+    const valid = values.flatMap(att => values.flatMap(def => values
+      .filter(hp => att + def + hp >= minTotal).map(hp => [att, def, hp])));
+    const [att, def, hp] = pick(valid);
+    const before = [a.att, a.def, a.hp];
+    a.att = Math.max(0, a.att + att);
+    a.def = Math.max(0, a.def + def);
+    a.hp = Math.max(0, Math.min(a.mhp, a.hp + hp));
+    if (a.isP) {
+      const changes = [a.att, a.def, a.hp].map((v, i) => {
+        const delta = v - before[i];
+        return delta > 0 ? `+${delta}` : String(delta);
+      });
+      plog(s, `${lucky ? '吸運符生效。' : ''}御神籤抽到「${name}」！攻擊 ${changes[0]}、防禦 ${changes[1]}、體力 ${changes[2]}。`, att < 0 ? 'r' : 'g');
+    }
+    if (a.hp === 0) die(s, a, null, 'fortune');
+  }
+
   function useItem(s, a, idx, target, it = a.items[idx]) {
     if (!it) return;
     const say = (x, c) => a.isP && plog(s, x, c);
@@ -962,6 +1026,7 @@
       return say('軍用雷達已啟動。下次探索若同區有活人，就會找到其中一人。', 'g');
     }
     switch (it.n) {
+      case '御神籤': used(); return drawFortune(s, a);
       case '■DeathNote■': used(); return useDeathNote(s, a);
       case '阿茲卡班通緝令': {
         used();
@@ -1006,7 +1071,7 @@
         if (!f || !isFood(f) || f.k === 'HB') return say('沒有可以下毒的食物。（體耐雙回的食物無法下毒）');
         f.p = 1;
         f.pb = a.id;
-        f.poisonPower = it.n === '幽靈的毒藥' || a.club === '烹飪社' ? 2 : a.eq.DO?.n === '毒物說明書' ? 1.5 : 1;
+        f.poisonPower = it.n === '幽靈的毒藥' || hasPoisonClubBonus(a.club) ? 2 : a.eq.DO?.n === '毒物說明書' ? 1.5 : 1;
         delete f.poisonChecked;
         used(); return say(`在 ${f.n} 裡下了毒……可以丟在地上當誘餌，或帶在身上。`, 'y');
       }
@@ -1231,7 +1296,7 @@
       const i = bestFood(a, 'sta'); if (i >= 0) { eat(s, a, i); return; }
       a.rest = { type: '睡眠', since: s.gt, until: s.gt + (s.wave >= s.sched.length - 1 ? ri(1, 2) : ri(2, 5)) * MIN }; return;
     }
-    if (a.inj.length && a.sta > 130 && R() < 0.5) { a.sta -= aidCost(a); a.inj.shift(); return; }
+    if (a.inj.length && a.sta > 130 && R() < 0.5) { a.sta -= staminaCost(s, COST.aid); a.inj.shift(); return; }
     const notebook = a.items.findIndex(it => it?.n === '■DeathNote■');
     if (notebook >= 0) { useItem(s, a, notebook); return; }
     aiGear(s, a);
@@ -1389,7 +1454,7 @@
   function enforceForb(s, areas) {
     for (const a of alive(s)) {
       if (!s.forb.includes(a.area)) continue;
-      if (a.bpol === 5 && a.sta >= 10 && !(a.rest && a.rest.type === '靜養') && safeAreas(s, false).length) {
+      if (a.bpol === 5 && a.sta >= staminaCost(s, 10) && !(a.rest && a.rest.type === '靜養') && safeAreas(s, false).length) {
         flee(s, a, null);
         if (a.isP) { group(s); plog(s, `所在地成為禁區！ 因為是逃跑狀態，你自動逃到了 ${D.AREAS[a.area].n}。`, 'g'); }
       } else { s.batch = true; die(s, a, null, 'forb'); s.batch = false; }
@@ -1524,8 +1589,8 @@
     restCheck(s) { const p = P(s); return restGain(s, p); },
     firstAid(s, part) {
       if (!ready(s)) return; endRestIfAny(s); begin(s); const p = P(s);
-      if (!p.inj.includes(part)) return; if (p.sta < aidCost(p)) return plog(s, `耐力不足（需要 ${aidCost(p)}）。`, 'r');
-      p.sta -= aidCost(p); p.inj = p.inj.filter(x => x !== part); plog(s, `對${part}部做了應急措施。`, 'g');
+      if (!p.inj.includes(part)) return; if (p.sta < staminaCost(s, COST.aid)) return plog(s, `耐力不足（需要 ${staminaCost(s, COST.aid)}）。`, 'r');
+      p.sta -= staminaCost(s, COST.aid); p.inj = p.inj.filter(x => x !== part); plog(s, `對${part}部做了應急措施。`, 'g');
     },
     policy(s, pol, bpol) { if (!ready(s)) return; begin(s); const p = P(s); p.pol = pol; p.bpol = bpol; plog(s, '行動方針已更新。'); },
     team(s, name, pw) {
@@ -1551,8 +1616,8 @@
     },
     checkPoison(s) {
       if (!ready(s)) return; begin(s); const p = P(s);
-      if (!canCheckPoison(p)) return; if (p.sta < COST.poisonCheck) return plog(s, '耐力不足。', 'r');
-      p.sta -= COST.poisonCheck;
+      if (!canCheckPoison(p)) return; if (p.sta < staminaCost(s, COST.poisonCheck)) return plog(s, '耐力不足。', 'r');
+      p.sta -= staminaCost(s, COST.poisonCheck);
       const bad = [];
       let checked = 0;
       p.items.forEach((item, index) => {
@@ -1569,7 +1634,7 @@
       const p = P(s); if (!p.alive || !s.pend || s.pend.type !== 'enc') return;
       const e = s.st[s.pend.eid];
       if (!e.alive || e.area !== p.area) { s.pend = { type: 'res', eid: e.id, lines: [{ x: '對方已經不在這裡了……' }] }; return; }
-      if (p.sta < COST.attack) { s.pend = { type: 'res', eid: e.id, lines: [{ x: '耐力不足，舉不起武器……只好悄悄離開。', c: 'r' }] }; return; }
+      if (p.sta < staminaCost(s, COST.attack)) { s.pend = { type: 'res', eid: e.id, lines: [{ x: '耐力不足，舉不起武器……只好悄悄離開。', c: 'r' }] }; return; }
       if (e.tagP && !rengo(s)) { s.pend = { type: 'res', eid: e.id, lines: [{ x: `剛剛才跟 ${e.name} 交手過。對方下一步行動之前，無法再攻擊。（連鬥模式除外）`, c: 'y' }] }; return; }
       s.pend = null; fight(s, p, e, { msg });
     },
@@ -1641,6 +1706,10 @@
   C.restReturn = cmdRestReturn;
 
   function migrateItems(s) {
+    if (s.fest) {
+      if (s.fest.until > s.gt && !s.fastPlay) s.fastPlay = { from: s.gt, until: s.fest.until };
+      delete s.fest;
+    }
     if (s.deathNotesFound === undefined) {
       s.deathNotesFound = 0;
       const teacher = s.hack && !s.hack.over && s.st.find(a => a.npc && a.alive && a.pers === 'teacher');
@@ -1664,7 +1733,7 @@
     setPace: (v, d) => { PACE = v; if (d) DMG_PACE = d; },
     setTune: o => { if (o.PACE) PACE = o.PACE; if (o.DMG_PACE) DMG_PACE = o.DMG_PACE; if (o.LATE_AGG) LATE_AGG = o.LATE_AGG; if (o.END_AGG) END_AGG = o.END_AGG; if (o.LATE_EX) LATE_EX = o.LATE_EX; if (o.LATE_INT) LATE_INT = o.LATE_INT; if (o.FIND_LATE) FIND_LATE = o.FIND_LATE; if (o.FIND_END) FIND_END = o.FIND_END; }, checkEnd, HACK_WINDOW, HACK_TIME, doHack, findChance, chkpnt, chkpnt2, NPC_SPEC, hackChance, hasLaptop, hackActive, D, MIN, WAVE, COST, MINREST, DIFF, newGame, advance, tick, C, clock, hm, full, alive, inArea, nextExp, safeAreas, nextWaveAreas,
     waveTime, lootOptions, wname, wkind, ATKNAME, KILLV, restGain, restRate, P, isFood, isPoisonTool, isLethalFood, isWeapon, isArmor, directEquipPlan, canUseFound, power, freeSlot,
-    setRng: f => { R = f; }, winnerRecord, _mkItem: mkItem, _pickupNew: pickupNew, SEAT, seatCls, seatNo, festOn, setFest, FEST_MULT, FEST_LEN, rengo, RENGO_AT, mulberry, _fight: fight, _strike: strike, _wantAttack: wantAttack, _aiRengo: aiRengo, _aiShop: aiShop, shopOpen, canCheckPoison, wkind, isRanged, pcOf
+    setRng: f => { R = f; }, winnerRecord, _mkItem: mkItem, _pickupNew: pickupNew, SEAT, seatCls, seatNo, fastPlayOn, setFastPlay, FAST_PLAY_MINUTES, staminaCost, rengo, RENGO_AT, mulberry, _fight: fight, _strike: strike, _wantAttack: wantAttack, _aiRengo: aiRengo, _aiShop: aiShop, shopOpen, canCheckPoison, wkind, isRanged, pcOf
   };
   if (typeof module !== 'undefined') module.exports = G.BR;
 })(typeof window !== 'undefined' ? window : globalThis);

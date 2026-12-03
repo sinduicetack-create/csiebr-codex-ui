@@ -121,7 +121,7 @@ table.t tr:first-child>th,.hd{background:#003;color:#fff;font-weight:bold;white-
 .eqinv .kind{color:#7cf;white-space:nowrap}
 .rcol{display:flex;flex-direction:column;gap:0}
 .cmd .row input[type=radio]{margin:0 4px 0 0}
-.fest{color:#ffb347}
+.fast-play{color:#ffb347}
 @media (max-width:760px){.grid-bot{margin-right:0}.eqinv{flex-wrap:wrap}}
 
 .reg .npc{max-width:520px;margin:8px auto;border:1px solid #9a9ac0;padding:8px;overflow:hidden}

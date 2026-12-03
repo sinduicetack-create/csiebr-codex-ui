@@ -65,10 +65,11 @@
     let info = S.wave < S.sched.length ? `下次禁區 <span class="y" data-wave>${B.clock(S, wt).slice(0, 5)}（剩 ${mmss((wt - S.gt) / S.speed)} 實際時間）</span>` : '全島已成禁區';
     if (B.hackActive(S)) info = `<span class="g">⚠ 系統已被駭入！禁區解除中，討伐老師剩 <span data-hack>${mmss((S.hack.until - S.gt) / S.speed)}</span></span>`;
     else if (S.relockAt) info = `<span class="r">禁區即將恢復！ ${B.clock(S, S.relockAt).slice(0, 5)}</span>`;
-    if (B.festOn(S)) info += ` <span class="fest">🎉 節慶活動中：回復 ×${B.FEST_MULT}（剩 <span data-fest>${mmss((S.fest.until - S.gt) / S.speed)}</span>）</span>`;
+    const fast = B.fastPlayOn(S);
+    info += ` <span class="fast-play" data-fast-info ${fast ? '' : 'hidden'}>快速遊玩中（剩 <span data-fast-time>${fast ? mmss((S.fastPlay.until - S.gt) / S.speed) : ''}</span>）</span>`;
     return `<div class="bar">時間速度：${sp}<button data-act="pause">${S.paused ? '▶ 繼續' : '⏸ 暫停'}</button>
       <label><input type="checkbox" data-act="autopause" ${S.autoPause ? 'checked' : ''}>離開時暫停</label>
-      <label title="限時活動：${B.FEST_LEN} 遊戲分鐘內，所有人回復 ×${B.FEST_MULT}"><input type="checkbox" data-act="fest" ${B.festOn(S) ? 'checked' : ''}>節慶模式</label>
+      <label title="耐力消耗減半、休息時耐力回復加倍"><input type="checkbox" data-act="fast-play" ${fast ? 'checked' : ''}>快速遊玩模式</label>
       <span>難度：${B.DIFF[S.diff].n}</span><span>${info}</span></div>
       ${S.paused ? '<div class="warn" style="text-align:center">遊戲暫停中（時間停止，電腦玩家也不會行動）。按「▶ 繼續」恢復。</div>' : ''}`;
   }
@@ -126,13 +127,15 @@
     return quickButton('use-item', i, label, false, hint);
   }
   const specialItemNotes = new Map([
+    ['御神籤', '抽籤隨機增減攻擊、防禦與目前體力。凶籤可能使體力歸零。佩戴★月影翩翩吸運符★時必定抽到大吉。'],
+    ['★月影翩翩吸運符★', '飾品。必須佩戴在飾品欄，使用御神籤才會必定抽到大吉。'],
     ['磨刀石', '使用時手上須裝備劍系武器。攻擊力 +5、有限耐久 +5，並獲得 1 點經驗。'],
     ['■DeathNote■', '寫下隨機一名其他角色的名字。若對方還活著，就會死亡；若對方已死，這本筆記也會消耗。每局探索最多出現三本。'],
     ['輕油', '食用會立即死亡。可保留作合成素材。'],
     ['汽油', '食用會立即死亡。可保留作合成素材。'],
     ['肥料', '食用回復 10 耐力。也可用於合成。'],
     ['阿茲卡班通緝令', '一次清除全島所有屍體及屍體上的戰利品。原先已掉在地上的物品會保留。'],
-    ['毒物說明書', '佩戴時對食物下毒，之後食用該食物的毒傷為 1.5 倍。烹飪社或幽靈的毒藥優先使用 2 倍。'],
+    ['毒物說明書', '佩戴時對食物下毒，之後食用該食物的毒傷為 1.5 倍。烹飪社、茶道社或幽靈的毒藥優先使用 2 倍。'],
     ['幽靈的毒藥', '用於食物時會使毒傷為 2 倍。'],
     ['大天使的氣息', '體力與耐力各回復 1000 點，治癒所有部位負傷，並解除中毒。使用者會公布在進行狀況與紀錄。'],
     ['大天兵的氣息', '食用會立即死亡，結果會公開顯示在進行狀況。'],
@@ -150,7 +153,7 @@
       if (item.n.includes('防彈')) notes.push('被槍命中時，有 70% 機率將該次傷害降至 1/10；被劍命中時，有 70% 機率使該次傷害增加 50%。');
       if (item.k === 'DB' && item.start) notes.push('這件開局防具不能用針線包修補。');
     }
-    if (item.n === '毒物判定指南' && item.k === 'DA') notes.push('佩戴後可使用「特殊 → 檢查毒物」，每次消耗 30 耐力。');
+    if (item.n === '毒物判定指南' && item.k === 'DA') notes.push('佩戴後可使用「特殊 → 檢查毒物」，一般消耗 30 耐力，快速遊玩時消耗 15。');
     if (item.n === '攜行用腰包' && item.k === 'DO') notes.push('佩戴後所持品增加 4 格，總共可放 9 格。腰包損壞時，放不回原有 5 格的物品會掉在地上。');
     if (showPoisonCheck && B.isFood(item) && item.k !== 'HB' && typeof item.poisonChecked === 'boolean') {
       notes.push(item.poisonChecked ? '驗毒結果：這份食物聞起來不對勁。' : '驗毒結果：這份食物看起來沒有問題。');
@@ -332,7 +335,7 @@
       case 'drop': return `<div class="q">要丟棄什麼？</div><div class="sub">${itemRadios(p)}${back}</div><div class="small">丟在地上的東西會留在這個區域，誰都可能撿走。</div>${okBtn}`;
       case 'combine': return `<div class="q">要合成哪些物品？</div>${recipeChoices(p)}<div class="sub">物品一 ${itemSelect(p, 'c1')}<br>物品二 ${itemSelect(p, 'c2')}<br>物品三 ${itemSelect(p, 'c3')}<br>${back}</div><div class="quick-actions">${quickButton('subok', '', '合成', true)}</div>`;
       case 'organize': return `<div class="q">整理哪兩個物品？</div><div class="sub">${itemSelect(p, 'o1')} ⇄ ${itemSelect(p, 'o2', true)}<br><span class="small">同名同效的可堆疊道具會合併，混入毒品會使整疊有毒。子彈可裝入目標槍械。</span><br>${back}</div>${okBtn}`;
-      case 'aid': return `<div class="q">要包紮哪裡？（耐力 50）</div><div class="sub">${p.inj.map(x => `<label><input type="radio" name="sel" value="${x}"> ${x}部</label>`).join('')}${back}</div>${okBtn}`;
+      case 'aid': return `<div class="q">要包紮哪裡？（耐力 ${B.staminaCost(S, B.COST.aid)}）</div><div class="sub">${p.inj.map(x => `<label><input type="radio" name="sel" value="${x}"> ${x}部</label>`).join('')}${back}</div>${okBtn}`;
       case 'policy': return `<div class="q">請決定行動方針。</div><div class="sub" style="text-align:center">基本方針(主動):<br><select id="pol">${D.BASIC_POL.map((x, i) => `<option value="${i}" ${i === p.pol ? 'selected' : ''}>${x.n}</option>`).join('')}</select><br>應戰方針(被動):<br><select id="bpol">${D.BATTLE_POL.map((x, i) => `<option value="${i}" ${i === p.bpol ? 'selected' : ''}>${x.n}</option>`).join('')}</select></div>${okBtn}`;
       case 'team': return `<div class="q">請輸入隊伍名稱與密碼。</div><div class="sub">隊名 <input type="text" id="tn" maxlength="12" style="width:100px"><br>密碼 <input type="text" id="tp" maxlength="8" style="width:100px"><br><span class="small">公開頻道上偶爾有人公布「隊名/密碼」。</span><br><label><input type="radio" name="sel" value="ok" checked> 加入／建立</label>${p.team ? '<label><input type="radio" name="sel" value="leave"> 離開隊伍</label>' : ''}${back}</div>${okBtn}`;
       case 'profile': return `<div class="q">修改個人資料</div><div class="sub">口頭禪 <input type="text" id="pf1" value="${esc(p.phrase)}" maxlength="30"><br>生存之道 <input type="text" id="pf2" value="${esc(p.motto)}" maxlength="30"><br>遺言 <input type="text" id="pf3" value="${esc(p.last)}" maxlength="30"><br><label><input type="radio" name="sel" value="ok" checked> 更新</label>${back}</div>${okBtn}`;
@@ -457,6 +460,12 @@
       <div class="btns"><button data-go="survivors">生存者一覽</button><button data-go="map">地圖</button><button data-go="news">進行狀況</button><button data-go="winners">優勝者履歷</button></div>
       <div class="small foot">進度自動存在這個瀏覽器裡（localStorage）。<br>BATTLE ROYALE 1.19 — zcecil, llwang, kcwu, piaip, keric, rafan, ledia, littleco, drinker, onlyblue, yoko（CSIEBR Team）／ CSIEBR v0.9</div></div>`;
   }
+  function newGameView() {
+    return `<div class="wrap front"><div class="logo">■ NTU CSIE BATTLE ROYALE ■</div>
+      <fieldset class="fs">辦理轉校手續可自行設定角色。<br>直接開局會抽選一名《大逃殺》白岩中學三年 B 班的學生。</fieldset>
+      <div class="btns"><button class="big" data-act="transfer-reg">辦理轉校手續</button><button class="big" data-act="quick-start">直接開局</button></div>
+      <div class="btns"><button data-go="front">返回首頁</button></div></div>`;
+  }
   function porPreview(sex, i) { const L = D.ICONS[sex]; return porImg(FACE(L[i % L.length]), 'l', `${sex === 'M' ? '男子' : '女子'}${i + 1}番`); }
   function registerView() {
     const sex = (reg && reg.sex) || 'M', pi = (reg && reg.por) || 0;
@@ -470,16 +479,18 @@
         <div class="small">(姓跟名各只能最多全形 4 個字)</div>
         <div id="porprev" style="margin:8px 0">${porPreview(sex, pi)}</div>
         <div>性別與圖示：<select id="r_sexpor">${opts}</select></div>
+        <div><label for="r_club">你想起……你原本隸屬於某個社團（可選）</label><br>
+          <select id="r_club"><option value="">由遊戲隨機分配</option>${D.CLUBS.map(c => `<option value="${esc(c.n)}">${esc(c.n)}</option>`).join('')}</select></div>
         <div>難度：<select id="r_diff"><option value="easy">簡單</option><option value="normal" selected>普通</option><option value="hard">困難</option></select>
-          <label style="margin-left:8px"><input type="checkbox" id="r_fest"> 節慶模式</label></div>
-        <div class="small">（節慶模式：開局 ${B.FEST_LEN} 分鐘內所有人回復速度 ×${B.FEST_MULT}；遊戲中也能隨時開關）</div>
+          <label style="margin-left:8px"><input type="checkbox" id="r_fast_play"> 快速遊玩模式</label></div>
+        <div class="small">（快速遊玩模式：啟用後 ${B.FAST_PLAY_MINUTES} 遊戲分鐘內，耐力消耗減半、休息時耐力回復加倍。可在遊戲中開關）</div>
       </div>
       <div class="opt"><div class="cap">以下可省略不輸入</div>
         <div class="orow"><span>口頭禪：</span><input type="text" id="r_phrase" maxlength="30" value="${esc(reg && reg.phrase || '')}"><div class="small">(殺死別人時的台詞，可不輸入)</div></div>
         <div class="orow"><span>遺　言：</span><input type="text" id="r_last" maxlength="30" value="${esc(reg && reg.last || '')}"><div class="small">(自己死亡時的台詞，可不輸入)</div></div>
         <div class="orow"><span>生存之道：</span><input type="text" id="r_motto" maxlength="30" value="${esc(reg && reg.motto || '')}"><div class="small">(生存者列表中出現的註解，可不輸入)</div></div>
       </div>
-      <div style="text-align:center;margin-top:10px"><button data-act="register">確定</button> <button data-act="regreset">重寫</button></div></div>`;
+      <div style="text-align:center;margin-top:10px"><button data-act="register">確定</button> <button data-act="regreset">重寫</button> <button data-go="newgame">返回</button></div></div>`;
   }
   function registeredView() {
     const p = P();
@@ -576,7 +587,7 @@
       ['操作與提示', '一鍵探索、攻擊、拾取、食用與換裝。背包可拖曳排序、堆疊和裝彈。地圖可直接移動，禁區與再戰有倒數，休息達回復上限時自動切回 1×。'],
       ['道具與合成', '浮動提示顯示效果、天氣修正與配方，合成可預填材料。新增或補完死亡筆記、清屍通緝令、軍用雷達、食神料理、釘棍棒、磨刀石及天使、天兵的氣息。'],
       ['探索與補給', '探索找到新物品或觸發事件可獲得經驗。玩家開局資金調為 5000 元，福利社販售毒物判定指南和攜行用腰包，診療所及消防局可探索到解毒劑。'],
-      ['驗毒與換裝', '烹飪社或佩戴指南可查看逐格驗毒結果。有毒道具合併後會影響整疊。探索和搜屍均可直接裝備，防禦較高的防具會醒目標示。'],
+      ['驗毒與換裝', '烹飪社、茶道社或佩戴指南可查看逐格驗毒結果。有毒道具合併後會影響整疊。探索和搜屍均可直接裝備，防禦較高的防具會醒目標示。'],
       ['駭入與結局', '駭入面板顯示材料、電量及成功率，資訊社同學會主動準備，政府方撤離後留下裝備。一般優勝依本局戰況變化，「進行狀況」的老師台詞也會隨局勢改變。']
     ];
     const L = [
@@ -586,7 +597,7 @@
       ['SOLO 1.6', '結局改為 CSIEBR 三種：一般優勝（BR1.19 ENDING2 原文）、駭客勝利（和志同道合的同學一起打倒板持金發，集體逃出成為反動份子；交戰時同區同學會幫忙或背刺）、無人生還（流局）。三種結局同一個版面。移除遊戲解除鑰匙。'],
       ['SOLO 1.5', '依 BR1.19 原始程式移植戰鬥：命中／傷害／熟練倍率、基本與應戰方針、10 種天氣、地區碼、武器距離與 50% 反擊、受傷率、經驗與升級、移動探索耗力、SEARCH2 探索流程（發見、先制、屍體、地區事件）、毒、陷阱、磨刀石／縫紉／裝彈、駭入（機材損壞與處刑）、政府方 NPC（板持金發、監查員 4、兵士 15）。結局與新聞使用 BR1.19 原文。'],
       ['SOLO 1.4', '依原版 CSIEBR v0.9 校正：物品／地區／福利社／合成表改用原站共筆資料（558 項），武器五系（毆槍劍投爆），社團改回原版 10 個（資訊社、擊劍社…），防具剋制只看「防彈」（對槍 70% 降為 1/10、對劍 70% +50%），駭入改成行動電話＋PowerBook→行動PC、充電、整點必敗，討伐板持金發與兵士。近戰武器每命中耐久 -1、防具每被打中耐久 -1；裝彈的槍是遠距離攻擊，對方沒有遠距離武器就不能反擊。'],
-      ['SOLO 1.3', '同學換成幻想鄉的 41 位少女（era Touhou 現成頭像與口上）。加入連鬥（剩 ' + B.RENGO_AT + ' 人以下）。新增節慶模式。'],
+      ['SOLO 1.3', '同學換成幻想鄉的 41 位少女（era Touhou 現成頭像與口上）。加入連鬥（剩 ' + B.RENGO_AT + ' 人以下）。'],
       ['SOLO 1.2', '戰鬥改用經典 BR 公式：命中＝武器基礎命中＋熟練/20，傷害＝(攻−防)的一半到全部，防具相剋 ×0.5／×1.5。'],
       ['SOLO 1.1', '社團特殊能力、駭入結局（班導與士兵）、防具抗性、諧音食物、野狗事件。'],
       ['SOLO 1.0', '單機版開張：42 人、每 30 分鐘 4 個禁區、時間速度可調。']
@@ -647,8 +658,8 @@
       <h2>時間</h2>遊戲時鐘預設跟現實一樣走（1x），可以切成 5x／20x／60x，也可以暫停。勾選「離開時暫停」的話，切走頁面或重新整理都會自動暫停；取消勾選就會像原版一樣，你不在的時候世界照樣運轉。
       <h2>指令</h2><b>移動</b>：到別的區域，耗 8～12 耐力（BR1.19）。<b>原地探索</b>：耗 15～19 耐力。探索（BR1.19 SEARCH2）：六成機會找人——逐一判定能不能發現對方（看你的基本方針、天氣、地區和對方的應戰方針），也可能發現屍體（三成機會可搜身）；沒找到人時可能撿到物品或察覺「什麼人潛藏著」。另外四成是撿物品或遇到地區事件：住宅街的烏鴉、山岳地帶的落石、森林地帶的野狗、源二郎池滑落池中。移動到新區域也會做一次找人判定。原地探索找到新物品或遇到事件時，獲得 1 點經驗。<br>
       <b>物品</b>：基本 5 格，裝備攜行用腰包後可用 9 格。在所持品表按「裝備」或「換裝」來更換武器或防具，按「食用」吃掉一份食物。拖曳物品名稱旁的 ⠿ 可移動、交換或堆疊。將子彈拖到槍械可裝彈。可從指令區合成或丟棄物品。<br>
-      <b>回復</b>：治療回體力（約 4 分鐘回 40），睡眠回耐力（約 3～4 分鐘睡滿），靜養兩者都回（只有診療所可以）。<span class="r">不到 1 分鐘就返回是沒有效果的</span>，休息中會即時顯示可回復量，結束休息時入帳。睡覺時非常容易被偷襲。受傷後會出現「應急治傷」（50 耐力）。<br>
-      <b>特殊</b>：行動方針、隊伍、個人資料；在分校和廢校可以進福利社（錢只能靠殺人拿；部分商品要第 N 次禁區後才上架）。烹飪社或佩戴毒物判定指南的玩家可以檢查毒物（耗耐力 30）。檢查後可點所持品名稱旁的 ⓘ 看該格結論；體耐雙回復食物不在檢查範圍。身上有行動PC 就能駭入（資訊社成功率最高）。
+      <b>回復</b>：治療回體力（約 4 分鐘回 40），睡眠回耐力（約 3～4 分鐘睡滿），靜養兩者都回（只有診療所可以）。<span class="r">不到 1 分鐘就返回是沒有效果的</span>，快速遊玩模式啟用時，耐力消耗減半（奇數向上取整），睡眠與靜養的耐力回復加倍。休息中會即時顯示可回復量，結束休息時入帳。睡覺時非常容易被偷襲。受傷後會出現「應急治傷」（50 耐力）。<br>
+      <b>特殊</b>：行動方針、隊伍、個人資料；在分校和廢校可以進福利社（錢只能靠殺人拿；部分商品要第 N 次禁區後才上架）。烹飪社、茶道社及佩戴毒物判定指南的玩家可以檢查毒物（耗耐力 30）。檢查後可點所持品名稱旁的 ⓘ 看該格結論；體耐雙回復食物不在檢查範圍。烹飪社、茶道社的下毒傷害為兩倍。身上有行動PC 就能駭入（資訊社成功率最高）。
       <h2>耐力</h2>耐力不夠就不能移動、探索，連攻擊都需要耐力。耐力是一切的本錢——吃得越多、睡得越安穩，能打的架就越多。
       <h2>戰鬥</h2>發現對方後，依先制判定（基本方針＋天氣）決定是你先出手，還是被對方偷襲。被攻擊的一方有一半機率反擊（專心治療、逃跑狀態不反擊），但<b>武器距離</b>要對得上：近戰（毆、劍、沒子彈的槍）是近距離、投擲和有子彈的槍是中距離、爆裂物是遠距離；距離不同就「不能反擊」。打倒對方可以拿走他的資金，也可以逐件拿取戰利品，拿夠了按「離開」。<br>
       武器分 <b>毆、槍、劍、投、爆</b> 五系（原版），每系熟練度分開計算。每次攻擊（不論命中）該系熟練 +1；熟練每 20 點傷害倍率提高一級（0.9→1.15）。原版沒有爆擊也沒有迴避。<br>
@@ -770,7 +781,7 @@
         <div class="m">生存之道：「${esc(p.motto)}」</div></details></div>`;
     }
     const k = o.killer !== null && o.killer !== undefined ? S.st[o.killer] : null;
-    const cause = { fight: `被 ${k ? esc(B.full(k)) : '某人'} ${B.KILLV[o.kind] || '殺死'}`, forb: '待在禁區，頸環爆炸', poison: '毒發身亡', trap: '誤觸陷阱', accident: '遭遇意外', deathnote: '名字被寫進死亡筆記本', lethalFood: '吃下致命道具', doomFood: '使用了大天兵的氣息' }[o.cause] || '死亡';
+    const cause = { fight: `被 ${k ? esc(B.full(k)) : '某人'} ${B.KILLV[o.kind] || '殺死'}`, forb: '待在禁區，頸環爆炸', poison: '毒發身亡', trap: '誤觸陷阱', accident: '遭遇意外', deathnote: '名字被寫進死亡筆記本', lethalFood: '吃下致命道具', doomFood: '使用了大天兵的氣息', fortune: '抽到凶籤後體力耗盡' }[o.cause] || '死亡';
     const last = (S.deathLines || []).map(l => `<div class="${l.c === 'hd' ? 'hd2' : l.c || ''}">${l.x}</div>`).join('');
     const inv = p.items.filter(Boolean).map(x => esc(x.n)).join('、') || '無';
     const pf = (S.pfights || []).slice(-3).reverse().map(f => `<div class="${f.k === '死亡' ? 'r' : 'y'}">${f.t} ${f.k}: ${esc(f.foe)}</div>`).join('');
@@ -811,6 +822,7 @@
     const y = window.scrollY;
     let h;
     switch (view) {
+      case 'newgame': h = newGameView(); break;
       case 'register': h = registerView(); break;
       case 'registered': h = registeredView(); break;
       case 'story': h = storyView(); break;
@@ -990,12 +1002,26 @@
     const fam = clean(val('r_fam'), 4), giv = clean(val('r_giv'), 4);
     if (!fam || !giv) return toast('請輸入姓和名');
     const [sex, porS] = (val('r_sexpor') || 'M:0').split(':'); const por = +porS;
-    reg = { fam, giv, sex, por, phrase: clean(val('r_phrase'), 30), last: clean(val('r_last'), 30), motto: clean(val('r_motto'), 30), diff: val('r_diff') || 'normal', fest: !!(document.getElementById('r_fest') || {}).checked };
+    beginNewGame({
+      fam, giv, sex, por, club: val('r_club'),
+      phrase: clean(val('r_phrase'), 30), last: clean(val('r_last'), 30), motto: clean(val('r_motto'), 30),
+      diff: val('r_diff') || 'normal', fastPlay: !!document.getElementById('r_fast_play')?.checked
+    }, 'registered');
+  }
+
+  function beginNewGame(registration, nextView) {
+    if (S && !S.over && !confirm('要放棄目前這一局，重新開始嗎？')) return;
     meta.round++;
-    S = B.newGame(Object.assign({ round: meta.round }, reg));
+    S = B.newGame({ ...registration, round: meta.round });
     mapDestination = null;
-    S.created = Date.now(); if (reg.fest) B.setFest(S, true);
-    S.paused = true; sub = null; view = 'registered'; save(); render();
+    S.created = Date.now();
+    if (registration.fastPlay) B.setFastPlay(S, true);
+    S.paused = nextView === 'registered';
+    sub = null;
+    view = nextView;
+    save();
+    render();
+    window.scrollTo(0, 0);
   }
   document.addEventListener('click', ev => {
     const el = ev.target.closest('[data-go],[data-act],[data-speed],[data-wtab]');
@@ -1006,10 +1032,12 @@
     const a = el.dataset.act;
     if (a === 'sex') { reg = Object.assign(reg || {}, { sex: el.value, fam: val('r_fam'), giv: val('r_giv'), por: 0, phrase: val('r_phrase'), last: val('r_last'), motto: val('r_motto') }); render(); return; }
     if (a === 'autopause') { S.autoPause = el.checked; save(); return; }
-    if (a === 'fest') { B.tick(S); B.setFest(S, el.checked); save(); render(true); return; }
+    if (a === 'fast-play') { B.tick(S); B.setFastPlay(S, el.checked); save(); render(true); return; }
     ev.preventDefault();
     switch (a) {
-      case 'newreg': if (S && !S.over && !confirm('要放棄目前這一局，重新開始嗎？')) return; reg = null; view = 'register'; render(); break;
+      case 'newreg': view = 'newgame'; render(); window.scrollTo(0, 0); break;
+      case 'transfer-reg': reg = null; view = 'register'; render(); window.scrollTo(0, 0); break;
+      case 'quick-start': beginNewGame({ quickStart: true }, 'game'); break;
       case 'regreset': reg = null; render(); break;
       case 'register': startNew(); break;
       case 'tostory': view = 'story'; render(); window.scrollTo(0, 0); break;
@@ -1261,7 +1289,13 @@
       updateRestSummary();
       updateBattleAvailability();
       document.querySelectorAll('[data-clock]').forEach(e => { e.textContent = B.clock(S); });
-      document.querySelectorAll('[data-fest]').forEach(e => { if (B.festOn(S)) e.textContent = mmss((S.fest.until - S.gt) / S.speed); });
+      const fast = B.fastPlayOn(S);
+      const fastInfo = $('[data-fast-info]');
+      if (fastInfo) fastInfo.hidden = !fast;
+      const fastToggle = $('[data-act="fast-play"]');
+      if (fastToggle) fastToggle.checked = fast;
+      const fastTime = $('[data-fast-time]');
+      if (fast && fastTime) fastTime.textContent = mmss((S.fastPlay.until - S.gt) / S.speed);
       const p = P();
       document.querySelectorAll('[data-elapsed]').forEach(e => { if (p.rest) e.textContent = mmss(S.gt - p.rest.since); });
       document.querySelectorAll('[data-hack]').forEach(e => { if (S.hack) e.textContent = mmss((S.hack.until - S.gt) / S.speed); });
