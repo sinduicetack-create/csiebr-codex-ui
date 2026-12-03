@@ -1,9 +1,13 @@
 /* 孤島大逃殺 SOLO — 版面（自行撰寫） */
 *{box-sizing:border-box}
 html,body{margin:0;background-color:#000;color:#fff;font-family:"PMingLiU","MingLiU","Noto Serif TC","Songti TC",serif;font-size:13px;-webkit-text-size-adjust:100%}
-/* 開場將徽章放進頁面排版，遊戲中沿用原固定背景。 */
-body.pg-front,body.pg-newgame{min-height:100vh;background-image:none}
-.front-emblem{display:block;width:100%;height:auto;max-height:clamp(180px,56vh,680px);max-height:clamp(180px,56svh,680px);object-fit:contain;margin:10px auto 0}
+/* 開場徽章置於固定背景層，在窄螢幕上也能完整顯示。 */
+body.pg-front,body.pg-newgame{min-height:100vh;isolation:isolate;background-image:none}
+.pg-front::before,.pg-newgame::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:url(img/orig/BRU.gif) center / min(88vw,88vh,680px) no-repeat;
+  background-size:min(88vw,88svh,680px)
+}
 .newsq{display:flex;align-items:center;gap:8px}
 a,a:visited{color:#f00;text-decoration:none}a:hover{color:#faa}
 .wrap{max-width:880px;margin:0 auto;padding:8px 6px 40px}

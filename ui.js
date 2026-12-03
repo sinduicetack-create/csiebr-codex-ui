@@ -452,7 +452,6 @@
   }
 
   // ---------------- 其他頁面 ----------------
-  const frontEmblem = () => `<img class="front-emblem" src="${O}BRU.gif" width="488" height="488" alt="Battle Royale 紅色徽章">`;
   function frontView() {
     const al = S ? B.alive(S).length : 0, dead = S ? S.st.filter(a => !a.alive).length : 0;
     let st = '尚未開始';
@@ -469,15 +468,13 @@
       ${S ? `<div class="cnt">【生存人數：${al}人】【死亡人數：${dead}人】</div>` : ''}
       <div class="btns"><button class="big" data-go="rule">說明書</button><button class="big" data-act="newreg">開始新遊戲</button>${S && !S.over ? '<button class="big" data-go="game">回到遊戲</button>' : ''}</div>
       <div class="btns"><button data-go="survivors">生存者一覽</button><button data-go="map">地圖</button><button data-go="news">進行狀況</button><button data-go="winners">優勝者履歷</button></div>
-      ${frontEmblem()}
       <div class="small foot">進度自動存在這個瀏覽器裡（localStorage）。<br>BATTLE ROYALE 1.19 — zcecil, llwang, kcwu, piaip, keric, rafan, ledia, littleco, drinker, onlyblue, yoko（CSIEBR Team）／ CSIEBR v0.9</div></div>`;
   }
   function newGameView() {
     return `<div class="wrap front"><div class="logo">■ NTU CSIE BATTLE ROYALE ■</div>
       <fieldset class="fs">辦理轉校手續可自行設定角色。<br>直接開局會抽選一名《大逃殺》白岩中學三年 B 班的學生，與原作同學同場。</fieldset>
       <div class="btns"><button class="big" data-act="transfer-reg">辦理轉校手續</button><button class="big" data-act="quick-start">直接開局</button></div>
-      <div class="btns"><button data-go="front">返回首頁</button></div>
-      ${frontEmblem()}</div>`;
+      <div class="btns"><button data-go="front">返回首頁</button></div></div>`;
   }
   function porPreview(sex, i) { const L = D.ICONS[sex]; return porImg(FACE(L[i % L.length]), 'l', `${sex === 'M' ? '男子' : '女子'}${i + 1}番`); }
   function registerView() {
