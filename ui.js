@@ -524,7 +524,8 @@
 
   function mapDestinationDetails() {
     const area = D.AREAS[mapDestination];
-    if (!area) return '<div class="map-destination">選一個地區查看移動資訊。</div>';
+    if (!area) return `<div class="map-destination">${S ? '選一個地區查看移動資訊。' : '選一個地區查看介紹。開始遊戲後才能移動。'}</div>`;
+    if (!S) return `<div class="map-destination"><strong>${esc(area.n)}（${area.c}）</strong><span>${esc(area.f)}</span></div>`;
     const { areas, time } = upcomingForbidden();
     const here = P().area === mapDestination;
     const closed = S.forb.includes(mapDestination) || (mapDestination === D.SCHOOL && !B.hackActive(S) && !here);
@@ -537,25 +538,26 @@
   }
 
   function mapView() {
-    const p = P();
+    const p = S ? P() : null;
     const cell = {}; D.AREAS.forEach((a, i) => { cell[a.c] = i; });
-    const { areas: nx, restoring } = upcomingForbidden();
+    const { areas: nx, restoring } = S ? upcomingForbidden() : { areas: [], restoring: false };
     let h = '<table class="map"><tr><th></th>' + [...Array(10)].map((_, i) => `<th>${i + 1}</th>`).join('') + '</tr>';
     'ABCDEFGHIJ'.split('').forEach((r, ri) => {
       h += `<tr><th>${r}</th>`;
       for (let c = 1; c <= 10; c++) {
         const i = cell[`${r}-${c}`], [tile, icon] = D.MAP_TILES[ri][c - 1], bg = `background-image:url('${O}map2022/${tile}')`;
         if (i === undefined) { h += `<td class="tile" style="${bg}"></td>`; continue; }
-        const st = S.forb.includes(i) ? 'm_danger.gif' : '';
+        const st = S?.forb.includes(i) ? 'm_danger.gif' : '';
         const upcoming = !st && nx.includes(i);
-        const cls = ['tile ar', st ? 'forb' : upcoming ? 'next' : '', p.alive && p.area === i ? 'me' : ''].join(' ');
-        const cnt = S.radar?.counts[i] != null && S.gt - S.radar.t < 10 * B.MIN ? `<span class="cnt">${S.radar.counts[i]}人</span>` : '';
+        const cls = ['tile ar', st ? 'forb' : upcoming ? 'next' : '', p?.alive && p.area === i ? 'me' : ''].join(' ');
+        const cnt = S?.radar?.counts[i] != null && S.gt - S.radar.t < 10 * B.MIN ? `<span class="cnt">${S.radar.counts[i]}人</span>` : '';
         const ic = icon ? `${O}map2022/${icon}` : '';
         h += `<td class="${cls}" style="${bg}" title="${D.AREAS[i].n}${st ? ' (禁區)' : upcoming ? ' (即將成為禁區)' : ''}"><div class="ic" style="${st && ic ? `background-image:url('${ic}')` : ''}">${st ? `<img class="ov" src="${O}map2022/${st}" alt="">` : ic ? `<img class="ov" src="${ic}" alt="">` : ''}</div><span class="an">${upcoming ? '⚠ ' : ''}${D.AREAS[i].n}</span>${cnt}<button type="button" class="map-target" data-act="map-select" data-value="${i}" aria-label="${esc(D.AREAS[i].n)} ${D.AREAS[i].c}" aria-pressed="${mapDestination === i}"></button></td>`;
       }
       h += '</tr>';
     });
     h += '</table>';
+    if (!S) return `<div class="wrap"><h1 class="ttl">會場簡易地圖</h1>${nav()}<div class="page">${mapDestinationDetails()}${h}</div></div>`;
     const sch = S.sched.map((w, k) => !restoring && k >= S.wave ? `${B.clock(S, B.waveTime(S, k)).slice(0, 5)}：${w.map(i => D.AREAS[i].n).join(' ')}` : '').filter(Boolean).join('<br>');
     return `<div class="wrap"><h1 class="ttl">會場簡易地圖</h1>${nav()}${localForbiddenWarning()}<div class="page">以下為本島全圖。<span class="r">紅色 ✕</span> 為現行禁區，<span class="upcoming-forbidden">紅色 ⚠</span> 為即將生效的禁區，綠框是你的位置。${S.radar ? '<br><span class="b">藍字為最近一次雷達掃描的人數（10 分鐘內有效）。</span>' : ''}
       ${mapDestinationDetails()}${h}<b>現在的禁止區域：</b>${S.forb.map(i => D.AREAS[i].n).join(' ') || '無'}<br><b>${restoring ? '即將恢復的禁區' : '下一波禁止區域'}：</b>${upcomingAreaList(nx)}<br><b>今後的禁止區域：</b><br>${sch || '無'}
@@ -814,7 +816,7 @@
       case 'story': h = storyView(); break;
       case 'game': h = gameView(); break;
       case 'end': h = endView(); break;
-      case 'map': h = S ? mapView() : frontView(); break;
+      case 'map': h = mapView(); break;
       case 'survivors': h = S ? survivorsView() : frontView(); break;
       case 'news': h = S ? newsView() : frontView(); break;
       case 'updates': h = updatesView(); break;
