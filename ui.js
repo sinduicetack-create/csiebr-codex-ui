@@ -618,8 +618,18 @@
       ['SOLO 1.0', '單機版開張：42 人、每 30 分鐘 4 個禁區、時間速度可調。']
     ];
     return `<div class="wrap"><h1 class="ttl">版本資訊</h1>${nav()}<div class="page">
-      <h2>Codex UI 本次更新</h2><ul>${highlights.map(([name, detail]) => `<li><b>${name}</b>　${detail}</li>`).join('')}</ul>
-      <h2>歷次版本</h2><table class="t"><tr><th>版本</th><th>內容</th></tr>${L.map(([v, t]) => `<tr><td style="white-space:nowrap">${v}</td><td style="text-align:left">${t}</td></tr>`).join('')}</table></div></div>`;
+      <h2>2026/12/04 更新</h2>
+      <ul>
+        <li><b>開場</b>　紅色 BR 徽章完整置中於黑色背景，隨螢幕大小縮放。</li>
+        <li><b>開局與社團</b>　可自訂角色及社團，或抽選原作角色直接開局。預設對手為原作同學，幻想鄉陣容可在轉校手續勾選。球類社團開局投系 20，茶道社可查毒且下毒傷害加倍。</li>
+        <li><b>觸控與移動</b>　點按所持品的「整理」即可搬移、堆疊或裝彈。地圖顯示移動耗耐與禁區倒數。</li>
+        <li><b>進行狀況與觀戰</b>　可篩選廣播、死亡和駭入紀錄，查看存活者排行。陣亡後可暫停或調整觀戰速度。</li>
+      </ul>
+      <h2>歷次版本</h2>
+      <details><summary>Codex UI 先前更新</summary><ul>${highlights.map(([name, detail]) =>
+        `<li><b>${name}</b>　${detail}</li>`).join('')}</ul></details>
+      ${L.map(([v, t]) => `<details><summary>${v}</summary><p>${t}</p></details>`).join('')}
+      </div></div>`;
   }
   function teacherNewsLine(s) {
     if (s.final?.winner === 'escape' || s.over?.type === 'escape') {
