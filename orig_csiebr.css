@@ -1,0 +1,267 @@
+/* CSS for CSIEBR */
+/* common */
+BODY {
+	color: white;
+	background-color: black;
+	background-position: 50% 50%; 
+	background-attachment: fixed; 
+	background-image: url(img/orig/BRU.gif); 
+	background-repeat: no-repeat; 
+	font-size: 9pt;
+	margin: 0px;
+}
+A { color: #f00; text-decoration: none}
+A:visited 	{ color: #f00; }
+A:hover 	{ color: #faa; }
+IMG { border: none; padding: 0px; margin: 0px;}
+
+TR {font-size: 9pt}
+TD {font-size: 9pt}
+TH {font-size: 9pt}
+.store {behavior:url(#default#userData);}
+
+/* display in STS */
+.b1 {border-right: #669 1px solid; border-top: #ccf 1px solid; background: #003; border-left: #ccf 1px solid; color: #fff; border-bottom: #669 1px solid; text-align: center;}
+.b2 {border-right: #669 1px solid; border-top: #ccf 1px solid; background: #005; border-left: #ccf 1px solid; color: #fff; border-bottom: #669 1px solid; text-align: center;}
+.b3 {border-right: #669 1px solid; border-top: #ccf 1px solid; border-left: #ccf 1px solid; color: #fff; border-bottom: #669 1px solid; text-align: center;}
+.b4 {border-right: #966 1px solid; border-top: #fcc 1px solid; border-left: #fcc 1px solid; color: #fff; border-bottom: #966 1px solid; text-align: center;}
+.t1 {text-align:center; font-weight: bold; color: black; border-left-style: none; border-right: 1.5pt solid black; border-top-style: none; border-bottom: 1.5pt solid black;}
+.t2 {text-align:center; font-weight: bold; color: black; border-left-style: none; border-right-style: none; border-top-style: none; border-bottom: 1.5pt solid black;}
+.t3 {text-align:center; font-weight: bold; color: black; border-left-style: none; border-right: 1.5pt solid black; border-top-style: none; border-bottom-style: none;}
+.t4 {text-align:center; font-weight: normal; color: black; border-style: none; background-color: #808080}
+.t5 {text-align:center; font-weight: normal; color: black; border-style: none; background-color: #333333}
+.dmg {font-size: 12pt; color: #ff0000;}
+.clit {font: 900 18pt serif; color: #feea23;}
+
+/* class styles */
+.nicefont { 
+	font-family: "Trebuchet MS","Gill Sans","Microsoft Sans Serif",sans-serif;
+}
+
+.cmd_p {
+	text-align: left;
+}
+.cmd_p span {
+	/*
+	padding: 7px;
+	line-height: 140%;
+	*/
+}
+
+label {
+	cursor: pointer;
+}
+label:hover {
+	color: yellow;
+}
+
+b.search_span:hover {
+	color: yellow;
+}
+
+.search_span {
+	padding-top: 3px;
+	cursor: pointer;
+}
+/*		font-size: 110%; */
+
+.cmd_td {
+	padding: 2px;
+}
+
+.maincmd  hr {
+	width: 0px;
+	height: 0px;
+	border: 0px;
+}
+
+.b { font-weight: bold; }
+.rare { color: yellow; }
+.yellow { color: yellow; }
+.white { color: white; }
+.red {color: red; }
+.cyan {color: #0ff; }
+.blue {color: blue; }
+.lred {color: #fbb; }
+.lime {color: lime; }
+/* item colors */
+.gold { color: #ba7; }
+.darkgold { color: #874; }
+.green { color: #0c0; }
+.grey { color: #999; }
+.gray { color: #999; }
+.noshareitem { color: #bbb; }
+.purple { color: #86a; }
+.reverse {
+	color: black; background: white;
+}
+
+.font12px {
+	font-size: 12px;
+}
+
+.font12pt {
+	font-size: 12pt;
+}
+
+.lnks A {
+	color: #f55;
+	border: 1px solid black;
+}
+.lnks A:hover {
+	color: #eef;
+	background: #333;
+	border: 1px solid #555;
+}
+.slim {
+	margin: 0px;
+	padding: 1px;
+}
+.center {
+	text-align: center;
+}
+.plsimg {
+	vertical-align: middle;
+}
+.largeTitle {
+	font-weight: 700; text-decoration: underline;
+	text-align: center; width: 99%;
+	font-size: 230%; padding: 5px; padding-bottom: 10px;
+}
+.glow {
+	/* IE Only */
+	filter:blur(add=1,direction=135,strength=9):glow(strength=5,color=gold);
+}
+.deadicon {
+	filter:Xray();
+	-moz-opacity:0.27;
+}
+/* fancy nice title */
+div.nicetitle {
+	position: absolute;
+	padding: 4px;
+	top: 0px;
+	left: 0px;
+	font-size: 16px;
+	font-weight: bold;
+	width: 25em;
+	background-color: #333;
+	color: #ffd;
+
+	/* IE proprietary */
+	filter:alpha(opacity=80);
+
+	/* Mozilla proprietary */
+	-moz-opacity:0.80;
+	-moz-border-radius: 12px;
+}
+
+div.nicetitle p {
+	border: 1px solid white;
+	margin: 1px; padding: 2px 3px;
+}
+
+div.nicetitle p.destination {
+	font-size: 80%;
+	text-align: left;
+	padding-top: 3px;
+}
+
+/* weapon display */
+.WB { padding: 2px; background: #833; }
+.WK { padding: 2px; background: #338; }
+.WG { padding: 2px; background: #383; }
+.WD { padding: 2px; background: #333; }
+.WC { padding: 2px; background: #388; }
+.HACKEND { padding: 2px; background: #777; }
+
+.channel_dt {
+	text-align: left;
+	padding-left: 3px;
+}
+.channel_dd {
+	text-align: left;
+	padding-left: 3px;
+	margin: 1px;
+}
+
+.wide {
+	padding-left: 1em;
+	padding-right: 1em;
+}
+
+/* map */
+.brmap TD {
+	padding: 0px;
+	margin: 0px;
+	background-repeat: no-repeat;
+	text-align: center;
+	vertical-align: middle;
+}
+.brmap TH {
+	background: navy;
+	padding: 0px;
+	margin: 0px;
+	color: white;
+	text-align: center;
+	vertical-align: middle;
+}
+.brmap DIV {
+	background-repeat: no-repeat;
+	background-position: 50%;
+	padding: 0px;
+	margin: 0px;
+}
+/* fixed2: for 2 line display */
+.brmap div.fixed2 {
+	height: 49px;
+	line-height: 24px;
+	background: #333;
+}
+.brmap div.fixed {
+	height: 49px;
+	line-height: 49px;
+	background: #333;
+}
+.brmap div.fixed2 a {
+	font-size: 20px;
+	line-height: 24px;
+	font-weight: bold;
+	font-family: "Trebuchet MS","Gill Sans","Microsoft Sans Serif",sans-serif;
+	color: white;
+}
+.brmap div.fixed a {
+	font-size: 20px;
+	font-weight: bold;
+	font-family: "Trebuchet MS","Gill Sans","Microsoft Sans Serif",sans-serif;
+	color: white;
+}
+.alpha9 {
+	filter:alpha(opacity=90);
+	-moz-opacity:0.90;
+}
+.alpha {
+	filter:alpha(opacity=80);
+	-moz-opacity:0.80;
+}
+
+.help {
+	cursor: help;
+}
+.hand {
+	cursor: pointer;
+}
+.smallfont {
+	font-size: 12px;
+}
+
+.txtmap {
+	padding: 1em; margin: 1em; font-size: 16px; 
+	border: 2px ridge white;
+	font-weight: bold;
+	line-height: 120%;
+	background: black;
+}
+
+/* vim:ft=css:sw=4
+*/
