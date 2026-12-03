@@ -1,7 +1,9 @@
 /* 孤島大逃殺 SOLO — 版面（自行撰寫） */
 *{box-sizing:border-box}
 html,body{margin:0;background-color:#000;color:#fff;font-family:"PMingLiU","MingLiU","Noto Serif TC","Songti TC",serif;font-size:13px;-webkit-text-size-adjust:100%}
-/* 背景：原站 csiebr.css 的 BODY（img/BRU.gif 固定置中、不重複、原尺寸） */
+/* 開場將徽章放進頁面排版，遊戲中沿用原固定背景。 */
+body.pg-front,body.pg-newgame{min-height:100vh;background-image:none}
+.front-emblem{display:block;width:100%;height:auto;max-height:clamp(180px,56vh,680px);max-height:clamp(180px,56svh,680px);object-fit:contain;margin:10px auto 0}
 .newsq{display:flex;align-items:center;gap:8px}
 a,a:visited{color:#f00;text-decoration:none}a:hover{color:#faa}
 .wrap{max-width:880px;margin:0 auto;padding:8px 6px 40px}
@@ -195,6 +197,14 @@ option.upcoming-forbidden{color:#a4161a;background:#fff1f1}
 .quick-btn:disabled{opacity:.6;cursor:default}
 .recipe-options{margin:8px 0;padding:6px;border:1px solid #56566b}
 .recipe-options > div{margin:5px 0}
+.touch-actions{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0}
+.touch-actions button[aria-pressed="true"]{background:#ffc75e;border-color:#fd9}
+.bag-organizer{text-align:left;padding:5px}
+.contest-summary{margin:8px 0}
+.contest-summary .t{margin:5px 0}
+@media (pointer:coarse){
+  .touch-actions button,.item-action button,.local-forbidden button,.map-destination button{min-height:44px}
+}
 .map-destination{margin:6px 0;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 button.map-target{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent}
 button.map-target:hover,button.map-target:focus-visible,button.map-target[aria-pressed="true"]{box-shadow:inset 0 0 0 2px #ffec80}

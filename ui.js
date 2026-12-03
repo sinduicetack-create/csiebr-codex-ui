@@ -4,7 +4,7 @@
   const B = window.BR, D = B.D, C = B.C;
   const KEY = 'brsolo_codex_ui_save_v3', META = 'brsolo_codex_ui_meta_v1';
   let S = null, winTab = null, view = 'front', sub = null, subArg = null, lastRev = -1, lastSave = 0, reg = null, toastT = 0;
-  let mapDestination = null;
+  let mapDestination = null, bagSelection = null, newsFilter = 'all';
   const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   let meta = load(META) || { round: 0, history: [] };
   function save() { try { if (S) localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(META, JSON.stringify(meta)); } catch (e) { } lastSave = Date.now(); }
@@ -52,7 +52,7 @@
     if (!p.alive || S.over || S.forb.includes(p.area) || !areas.includes(p.area) || !Number.isFinite(time)) return '';
     const when = B.clock(S, time).slice(0, 5);
     return `<div class="local-forbidden" role="alert"><strong>⚠ 你現在所在的「${esc(D.AREAS[p.area].n)}」將${restoring ? '恢復為' : '成為'}禁區</strong>
-      <div>${when} 生效，剩 <span data-local-forbidden>${mmss((time - S.gt) / S.speed)}</span> 實際時間${S.paused ? '（已暫停）' : ''}。請在生效前離開。</div></div>`;
+      <div>${when} 生效，剩 <span data-local-forbidden>${mmss((time - S.gt) / S.speed)}</span> 實際時間${S.paused ? '（已暫停）' : ''}。請在生效前離開。</div>${view === 'map' ? '' : '<button type="button" class="quick-btn" data-go="map">前往地圖</button>'}</div>`;
   }
   function upcomingAreaList(areas) {
     return areas.length ? `<span class="upcoming-forbidden">${areas.map(i => esc(D.AREAS[i].n)).join('、')}</span>` : '無';
@@ -195,6 +195,16 @@
     const delta = item.e - (p.eq[item.k]?.e || 0);
     return delta > 0 ? ` <span class="armor-upgrade">防禦 +${delta}</span>` : '';
   }
+  function bagOrganizer(p) {
+    const item = p.items[bagSelection?.slot];
+    if (!item || item !== bagSelection.item) return '';
+    const targets = p.items.map((target, i) => i === bagSelection.slot ? '' :
+      quickButton('bag-place', i, `${B.bagOperation(item, target)} ${i + 1}．${target?.n || '空格'}`));
+    if (item.n === '子彈' && p.w?.k === 'WG') targets.unshift(quickButton('bag-place', 'weapon', `裝彈．手上 ${p.w.n}`, true));
+    return `<div class="bag-organizer"><strong>整理 ${esc(item.n)}</strong>
+      <div class="touch-actions">${targets.join('')}${quickButton('bag-cancel', '', '取消')}</div></div>`;
+  }
+
   function statusPanel(p, corpse) {
     const w = p.w, db = p.eq.DB, arm = Object.values(p.eq).reduce((t, x) => t + (x ? x.e : 0), 0);
     const prof = PROF_ORDER.map(k => `${PROF_LBL[k]}:${p.prof[k]}`).join(' ');
@@ -203,7 +213,7 @@
     const inv = p.items.map((item, i) => {
       const handle = canUse && item ? `<span class="bag-handle" data-bag-source="${i}" aria-hidden="true" title="拖曳整理">⠿</span>` : '';
       const cells = item ? `<td>${handle}${itemName(item, 'bag:' + i, view === 'game' && B.canCheckPoison(p))}${!corpse ? armorUpgrade(p, item) : ''}</td><td>${item.e}</td><td>${dlabel(item.d)}</td><td class="kind">【${D.KIND_LABEL[item.k]}】</td>` : '<td>無</td><td>-</td><td>-</td><td>-</td>';
-      const action = canUse ? `<td class="item-action">${item ? itemButton(p, item, i) : ''}</td>` : '';
+      const action = canUse ? `<td class="item-action">${item ? itemButton(p, item, i) + quickButton('bag-select', i, '整理') : ''}</td>` : '';
       return `<tr${canUse ? ` data-bag-target="${i}"` : ''}>${cells}${action}</tr>`;
     }).join('');
     const [stTxt, mon] = ecg(p);
@@ -223,7 +233,7 @@
     </table>
     <div class="eqinv">
       <table class="t inv"><tr><th colspan="4">裝備</th></tr><tr><th>種</th><th>名稱</th><th>效</th><th>耐</th></tr>${eqRows}</table>
-      <table class="t inv"><tr><th colspan="${canUse ? 5 : 4}">所持品</th></tr><tr><th>名稱</th><th>效</th><th>數</th><th>種</th>${canUse ? '<th>操作</th>' : ''}</tr>${inv}</table>
+      <table class="t inv"><tr><th colspan="${canUse ? 5 : 4}">所持品</th></tr><tr><th>名稱</th><th>效</th><th>數</th><th>種</th>${canUse ? '<th>操作</th>' : ''}</tr>${canUse && bagSelection ? `<tr><td colspan="5">${bagOrganizer(p)}</td></tr>` : ''}${inv}</table>
     </div>`;
   }
 
@@ -442,6 +452,7 @@
   }
 
   // ---------------- 其他頁面 ----------------
+  const frontEmblem = () => `<img class="front-emblem" src="${O}BRU.gif" width="488" height="488" alt="Battle Royale 紅色徽章">`;
   function frontView() {
     const al = S ? B.alive(S).length : 0, dead = S ? S.st.filter(a => !a.alive).length : 0;
     let st = '尚未開始';
@@ -458,13 +469,15 @@
       ${S ? `<div class="cnt">【生存人數：${al}人】【死亡人數：${dead}人】</div>` : ''}
       <div class="btns"><button class="big" data-go="rule">說明書</button><button class="big" data-act="newreg">開始新遊戲</button>${S && !S.over ? '<button class="big" data-go="game">回到遊戲</button>' : ''}</div>
       <div class="btns"><button data-go="survivors">生存者一覽</button><button data-go="map">地圖</button><button data-go="news">進行狀況</button><button data-go="winners">優勝者履歷</button></div>
+      ${frontEmblem()}
       <div class="small foot">進度自動存在這個瀏覽器裡（localStorage）。<br>BATTLE ROYALE 1.19 — zcecil, llwang, kcwu, piaip, keric, rafan, ledia, littleco, drinker, onlyblue, yoko（CSIEBR Team）／ CSIEBR v0.9</div></div>`;
   }
   function newGameView() {
     return `<div class="wrap front"><div class="logo">■ NTU CSIE BATTLE ROYALE ■</div>
-      <fieldset class="fs">辦理轉校手續可自行設定角色。<br>直接開局會抽選一名《大逃殺》白岩中學三年 B 班的學生。</fieldset>
+      <fieldset class="fs">辦理轉校手續可自行設定角色。<br>直接開局會抽選一名《大逃殺》白岩中學三年 B 班的學生，與原作同學同場。</fieldset>
       <div class="btns"><button class="big" data-act="transfer-reg">辦理轉校手續</button><button class="big" data-act="quick-start">直接開局</button></div>
-      <div class="btns"><button data-go="front">返回首頁</button></div></div>`;
+      <div class="btns"><button data-go="front">返回首頁</button></div>
+      ${frontEmblem()}</div>`;
   }
   function porPreview(sex, i) { const L = D.ICONS[sex]; return porImg(FACE(L[i % L.length]), 'l', `${sex === 'M' ? '男子' : '女子'}${i + 1}番`); }
   function registerView() {
@@ -481,6 +494,8 @@
         <div>性別與圖示：<select id="r_sexpor">${opts}</select></div>
         <div><label for="r_club">你想起……你原本隸屬於某個社團（可選）</label><br>
           <select id="r_club"><option value="">由遊戲隨機分配</option>${D.CLUBS.map(c => `<option value="${esc(c.n)}">${esc(c.n)}</option>`).join('')}</select></div>
+        <div><label><input type="checkbox" id="r_touhou"> 幻想鄉同學（彩蛋）</label>
+          <div class="small">預設與《大逃殺》原作同學同場。</div></div>
         <div>難度：<select id="r_diff"><option value="easy">簡單</option><option value="normal" selected>普通</option><option value="hard">困難</option></select>
           <label style="margin-left:8px"><input type="checkbox" id="r_fast_play"> 快速遊玩模式</label></div>
         <div class="small">（快速遊玩模式：啟用後 ${B.FAST_PLAY_MINUTES} 遊戲分鐘內，耐力消耗減半、休息時耐力回復加倍。可在遊戲中開關）</div>
@@ -542,9 +557,12 @@
     const closed = S.forb.includes(mapDestination) || (mapDestination === D.SCHOOL && !B.hackActive(S) && !here);
     const upcoming = !closed && areas.includes(mapDestination) && Number.isFinite(time);
     const status = closed ? '禁止進入' : upcoming ? `${B.clock(S, time).slice(0, 5)} 將成為禁區` : '可前往';
+    const [minCost, maxCost] = B.moveCostRange(P()).map(cost => B.staminaCost(S, cost));
     const reason = mapMoveBlock(here ? '目前所在地。' : closed ? '目前禁止前往。' : '');
     return `<div class="map-destination"><strong>${esc(area.n)}（${area.c}）</strong>
       <span class="${closed || upcoming ? 'upcoming-forbidden' : 'g'}">${status}</span>
+      ${upcoming ? `<span>剩 <span data-local-forbidden>${mmss((time - S.gt) / S.speed)}</span> 實際時間</span>` : ''}
+      ${!here && !closed && !S.over ? `<span>耗耐力約 ${minCost}–${maxCost}（現有 ${P().sta}）</span>` : ''}
       ${reason ? `<span class="small">${reason}</span>` : quickButton('map-move', mapDestination, '移動到這裡', true)}</div>`;
   }
 
@@ -620,15 +638,52 @@
     return '大家都還活得很好嘛，以下是到目前為止的情況，希望各位今天也繼續努力。';
   }
 
+  function newsMatches(n) {
+    const death = n.c === 'kill' || (n.c === 'forb' && /頸環爆炸|處刑/.test(n.x));
+    if (newsFilter === 'death') return death;
+    if (newsFilter === 'hack') return /駭入|板持金發|程式緊急停止|政府部隊|禁區恢復了/.test(n.x);
+    if (newsFilter === 'broadcast') return (n.c === 'forb' && !death) || n.c === 'sys' || n.c === 'win';
+    return true;
+  }
+
+  function spectatorSummary() {
+    const alive = B.alive(S);
+    const leaders = alive.slice().sort((a, b) => b.kills - a.kills || b.lv - a.lv).slice(0, 5);
+    const finished = S.final;
+    const watching = S.over?.type === 'dead' && !finished;
+    let phase = B.hackActive(S) ? '駭入進行中' : B.rengo(S) ? '連鬥中' : '比賽進行中';
+    if (finished) {
+      phase = finished.winner === 'escape' ? '倖存者已逃離島嶼'
+        : finished.winner === null ? '無人生還' : `優勝者 ${esc(S.st[finished.winner]?.name)}`;
+    }
+    const controls = S.spectate
+      ? `<button class="quick-btn" data-act="pause">${S.paused ? '繼續觀戰' : '暫停觀戰'}</button>${[10,30,60].map(speed =>
+        `<button class="quick-btn" data-speed="${speed}" aria-pressed="${S.speed === speed}">${speed}×</button>`).join('')}`
+      : quickButton('spectate', '', '開始觀戰', true);
+    return `<div class="contest-summary"><strong>${phase}</strong>　
+      <span>存活 ${alive.length}／${S.st.filter(a => !a.npc).length} 人</span>　<span data-clock>${B.clock(S)}</span>
+      ${watching ? `<div class="touch-actions">${controls}</div>` : ''}
+      ${leaders.length ? `<table class="t"><tr><th>存活者排行</th><th>等級</th><th>擊倒</th></tr>${leaders.map(a =>
+        `<tr><td>${esc(a.name)}</td><td>${a.lv}</td><td>${a.kills}</td></tr>`).join('')}</table>` : ''}
+      <button type="button" class="quick-btn" data-go="survivors">生存者一覽</button></div>`;
+  }
+
   function newsView() {
     const { areas: nx, restoring } = upcomingForbidden();
     const sch = S.sched.map((w, k) => !restoring && k >= S.wave ? `<span class="g">${B.hm(S, B.waveTime(S, k))}</span>：${w.map(i => D.AREAS[i].n).join(' ')}` : '').filter(Boolean).join('　');
     const all = sub === 'allnews';
-    const feed = S.news.slice().reverse().slice(0, all ? 9999 : 60).map(n => `<li class="${n.c}">${B.hm(S, n.t)}、 ${n.x}</li>`).join('');
+    const events = S.news.filter(newsMatches);
+    const feed = events.reverse().slice(0, all ? undefined : 60)
+      .map(n => `<li class="${n.c}">${B.hm(S, n.t)}、 ${n.x}</li>`).join('');
+    const filters = [['all','全部'], ['broadcast','廣播'], ['death','死亡'], ['hack','駭入']].map(([id, label]) =>
+      `<button type="button" class="quick-btn" data-act="news-filter" data-value="${id}" aria-pressed="${newsFilter === id}">${label}</button>`).join('');
     return `<div class="wrap"><h1 class="ttl">進行狀況</h1>${nav()}${localForbiddenWarning()}<div class="page">
       <div class="small newsq">${porImg(FACE('i_sakamochi'), 'm', '板持')}『${esc(teacherNewsLine(S))}』</div>
       <b class="g">現在的天氣狀況</b> ${weatherName('weather-news')}<br><b class="g">現在的禁止區域</b> ${S.forb.map(i => D.AREAS[i].n).join(' ') || '無'}<br><b class="g">${restoring ? '即將恢復的禁區' : '下次的禁止區域'}</b> ${upcomingAreaList(nx)}<br>${sch}
-      <hr><ul class="news">${feed}</ul>${all ? '' : '<button data-act="allnews">顯示完整遊戲進行紀錄</button>'}</div></div>`;
+      ${spectatorSummary()}
+      <hr><div class="touch-actions" role="group" aria-label="事件篩選">${filters}</div>
+      ${feed ? `<ul class="news">${feed}</ul>` : '<p>這一類暫時沒有紀錄。</p>'}
+      ${!all && events.length > 60 ? '<button data-act="allnews">顯示更早的紀錄</button>' : ''}</div></div>`;
   }
   // 原站 winner.cgi：毆系／劍系／槍系／投系／爆系優勝、解除程式；欄位 回／優勝者名／Version 版本／流水號／Time／生存之道
   function winnersView() {
@@ -793,7 +848,7 @@
       <details class="pstat"><summary>玩家統計資料</summary><table class="t" style="max-width:420px;margin:6px auto"><tr><th>死亡時刻</th><td>${t}</td></tr><tr><th>殺人數</th><td>${p.kills}</td></tr><tr><th>造成傷害</th><td>${p.dealt}</td></tr><tr><th>探索／移動</th><td>${S.ps.explores}／${S.ps.moves}</td></tr><tr><th>難度</th><td>${B.DIFF[S.diff].n}</td></tr></table>
         <div style="text-align:left;max-width:560px;margin:0 auto">${last}</div></details>
       <p>剩下 ${B.alive(S).length} 人還活著。</p>
-      ${S.final ? `<p>${S.final.winner === 'escape' ? '倖存的同學們打倒了板持金發，一起逃出了島（駭客勝利）。' : S.final.winner !== null ? `最後的生存者是 ${esc(B.full(S.st[S.final.winner]))}。` : '最後沒有任何人活下來（無人生還，流局）。'}</p>` : '<button data-act="spectate">觀戰到結束（60x）</button> '}
+      ${S.final ? `<p>${S.final.winner === 'escape' ? '倖存的同學們打倒了板持金發，一起逃出了島（駭客勝利）。' : S.final.winner !== null ? `最後的生存者是 ${esc(B.full(S.st[S.final.winner]))}。` : '最後沒有任何人活下來（無人生還，流局）。'}</p>` : '<button data-act="spectate">開始觀戰</button> '}
       <button class="big" data-act="newreg">再來一局</button> <button data-go="news">看進行狀況</button><p><a href="#" data-go="front" class="home">回到首頁</a></p></div>`;
   }
 
@@ -838,6 +893,7 @@
     }
     document.body.className = 'pg-' + view;
     stopBagDrag();
+    if (!S || view !== 'game' || S.pend || sub || P().rest || (bagSelection && P().items[bagSelection.slot] !== bagSelection.item)) bagSelection = null;
     app().innerHTML = h;
     updateRestSummary();
     updateBattleAvailability();
@@ -1005,7 +1061,7 @@
     beginNewGame({
       fam, giv, sex, por, club: val('r_club'),
       phrase: clean(val('r_phrase'), 30), last: clean(val('r_last'), 30), motto: clean(val('r_motto'), 30),
-      diff: val('r_diff') || 'normal', fastPlay: !!document.getElementById('r_fast_play')?.checked
+      diff: val('r_diff') || 'normal', touhouCast: !!$('#r_touhou')?.checked, fastPlay: !!document.getElementById('r_fast_play')?.checked
     }, 'registered');
   }
 
@@ -1014,6 +1070,8 @@
     meta.round++;
     S = B.newGame({ ...registration, round: meta.round });
     mapDestination = null;
+    bagSelection = null;
+    newsFilter = 'all';
     S.created = Date.now();
     if (registration.fastPlay) B.setFastPlay(S, true);
     S.paused = nextView === 'registered';
@@ -1066,6 +1124,27 @@
         ['c1', 'c2', 'c3'].forEach((id, i) => { document.getElementById(id).value = slots[i] ?? -1; });
         break;
       }
+      case 'bag-select': {
+        if (view !== 'game' || !S || S.over || S.pend || sub || P().rest) break;
+        const slot = Number(el.dataset.value), item = P().items[slot];
+        if (!item) break;
+        bagSelection = bagSelection?.slot === slot ? null : { slot, item };
+        render(true);
+        const organizer = $('.bag-organizer');
+        organizer?.scrollIntoView({ block: 'nearest' });
+        organizer?.querySelector('button')?.focus({ preventScroll: true });
+        break;
+      }
+      case 'bag-cancel': bagSelection = null; render(true); break;
+      case 'bag-place': {
+        if (view !== 'game' || !S || S.over || S.pend || sub || P().rest || !bagSelection) break;
+        const { slot, item } = bagSelection;
+        bagSelection = null;
+        if (P().items[slot] === item) C.organize(S, slot, el.dataset.value === 'weapon' ? 'weapon' : Number(el.dataset.value));
+        save();
+        render(true);
+        break;
+      }
       case 'map-select':
         if (view === 'map') { mapDestination = Number(el.dataset.value); render(true); $('.map-target[aria-pressed="true"]')?.focus({ preventScroll: true }); }
         break;
@@ -1085,9 +1164,10 @@
       }
       case 'chat': { const t = clean(val('chatmsg'), 60); if (t) { C.chat(S, t); document.getElementById('chatmsg').value = ''; save(); render(false); } break; }
       case 'chatclr': document.getElementById('chatmsg').value = ''; break;
+      case 'news-filter': newsFilter = el.dataset.value; sub = null; render(true); break;
       case 'allnews': sub = 'allnews'; render(true); break;
       case 'decl': { const h = histEntry(); if (h && h.mine) { h.motto = clean(val('decl'), 40) || P().motto || ''; save(); toast('已寫進優勝者履歷'); } break; }
-      case 'spectate': S.spectate = true; S.speed = 60; S.paused = false; S.lastReal = Date.now(); view = 'news'; save(); render(); break;
+      case 'spectate': S.spectate = true; S.speed = 30; S.paused = false; S.lastReal = Date.now(); view = 'news'; save(); render(); break;
     }
   });
   // 戰鬥畫面的「決定」共用 subok → 交給 battle

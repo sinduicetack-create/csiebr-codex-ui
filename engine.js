@@ -114,6 +114,25 @@
     return a;
   }
 
+  function firstActionTime(a) {
+    return (a.pers === 'camper' ? ri(10, 120) : ri(20, 1200)) * 1000;
+  }
+
+  function addTouhouClassmates(s, nums, pers, used) {
+    const cast = shuffle(D.TOUHOU.filter(c => !used.has(c.n)));
+    const persFor = new Map(); for (const c of cast) { if (c.pers) { const i = pers.indexOf(c.pers); if (i >= 0) { pers.splice(i, 1); persFor.set(c.id, c.pers); } } }
+    for (const sx of ['M', 'F']) {
+      while (nums[sx].length) {
+        const no = nums[sx].pop();
+        const c = cast.pop();
+        let nm = c ? c.n : null; if (!nm) { do { nm = pick(D.FAM) + pick(sx === 'M' ? D.GIV_M : D.GIV_F); } while (used.has(nm)); } used.add(nm);
+        const a = mkStudent(s, s.st.length, sx, no, { name: nm, por: ri(0, 20), th: c ? c.id : null, club: c && c.club, pers: (c && persFor.get(c.id)) || pers.pop(), phrase: c && c.phrase, last: c && c.last, motto: c && c.motto });
+        a.nextAct = firstActionTime(a);
+        s.st.push(a);
+      }
+    }
+  }
+
   function newGame(reg) {
     reg = reg || {};
     if (reg.seed !== undefined) R = mulberry(reg.seed);
@@ -128,7 +147,7 @@
     const profile = reg.quickStart ? pick(D.BR_STUDENTS) : null;
     const sex = (profile ? profile.sex : reg.sex) === 'F' ? 'F' : 'M';
     const nums = { M: [], F: shuffle([...Array(42)].map((_, i) => i + 1)) };
-    const pno = profile ? 21 + profile.seat : sex === 'M' ? ri(1, 21) : nums.F[nums.F.length - 1];
+    const pno = profile ? 21 + profile.seat : sex === 'M' || !reg.touhouCast ? ri(1, 21) : nums.F[nums.F.length - 1];
     if (profile && sex === 'F') nums.F.splice(nums.F.indexOf(pno), 1);
     else nums.F.pop();
     const pers = []; const dist = { aggressive: 7, rebel: 4, cautious: 6, looter: 6, hider: 6, camper: 7, poisoner: 5 };
@@ -148,19 +167,21 @@
       for (const kind of D.PROF_KEYS) player.prof[kind] = 100;
     }
     s.st.push(player);
-    const cast = shuffle(D.TOUHOU.filter(c => !used.has(c.n)));
-    // 指定個性的角色先從個性池裡拿走對應的那一張（池子用完就隨機）
-    const persFor = new Map(); for (const c of cast) { if (c.pers) { const i = pers.indexOf(c.pers); if (i >= 0) { pers.splice(i, 1); persFor.set(c.id, c.pers); } } }
-    for (const sx of ['M', 'F']) {
-      while (nums[sx].length) {
-        const no = nums[sx].pop();
-        const c = cast.pop();
-        let nm = c ? c.n : null; if (!nm) { do { nm = pick(D.FAM) + pick(sx === 'M' ? D.GIV_M : D.GIV_F); } while (used.has(nm)); } used.add(nm);
-        const a = mkStudent(s, id++, sx, no, { name: nm, por: ri(0, 20), th: c ? c.id : null, club: c && c.club, pers: (c && persFor.get(c.id)) || pers.pop(), phrase: c && c.phrase, last: c && c.last, motto: c && c.motto });
-        a.nextAct = (a.pers === 'camper' ? ri(10, 120) : ri(20, 1200)) * 1000;
+    if (!reg.touhouCast || profile) {
+      const replaced = profile || D.BR_STUDENTS.find(c => c.name === name)
+        || D.BR_STUDENTS.find(c => c.sex === sex && c.seat === (pno - 1) % 21 + 1);
+      for (const c of D.BR_STUDENTS) {
+        if (c === replaced) continue;
+        const a = mkStudent(s, id++, c.sex, 21 + c.seat, {
+          name: c.name, por: c.seat - 1, club: c.club, originalClub: c.club, gear: c.gear, pers: pers.pop()
+        });
+        a.nextAct = firstActionTime(a);
         s.st.push(a);
       }
+    } else {
+      addTouhouClassmates(s, nums, pers, used);
     }
+
     // 依學號排序（玩家保持 id 0，pi 指向）
     s.st.sort((x, y) => (x.sex === y.sex ? x.no - y.no : x.sex === 'M' ? -1 : 1));
     s.st.forEach((a, i) => { a.id = i; if (a.isP) s.pi = i; });
@@ -219,9 +240,11 @@
   const fastPlayOn = s => !!(s.fastPlay && s.gt < s.fastPlay.until);
   const staminaCost = (s, cost) => fastPlayOn(s) ? Math.ceil(cost / 2) : cost;
 
+  function moveCostRange(a) {
+    return a.inj.includes('足') ? [13, 17] : a.club === '田徑社' ? [6, 10] : [8, 12];
+  }
   function moveCost(s, a) {
-    const cost = a.inj.includes('足') ? ri(13, 17) : a.club === '田徑社' ? ri(6, 10) : ri(8, 12);
-    return staminaCost(s, cost);
+    return staminaCost(s, ri(...moveCostRange(a)));
   }
   function exploreCost(s, a) {
     const cost = a.inj.includes('足') ? ri(20, 24) : a.club === '田徑社' ? ri(10, 14) : ri(15, 19);
@@ -1517,6 +1540,12 @@
   function ready(s) { const p = P(s); return p.alive && !s.over && !s.pend; }
   function begin(s) { group(s); }
   function endRestIfAny(s) { const p = P(s); if (p.rest) cmdRestReturn(s); }
+  function bagOperation(a, b) {
+    if (a.n === '子彈' && b?.k === 'WG') return '裝彈';
+    if (b && a.n === b.n && a.k === b.k && a.e === b.e && !isWeapon(a) && !isArmor(a)) return '堆疊';
+    return b ? '交換' : '移到';
+  }
+
   const C = {
     move(s, dest) {
       if (!ready(s)) return; endRestIfAny(s); begin(s);
@@ -1538,8 +1567,9 @@
         if (a.n === '子彈') reloadGun(s, p, i, p.w);
         return;
       }
-      if (a.n === '子彈' && b?.k === 'WG') return reloadGun(s, p, i, b);
-      if (b && a.n === b.n && a.k === b.k && a.e === b.e && !isWeapon(a) && !isArmor(a)) {
+      const operation = bagOperation(a, b);
+      if (operation === '裝彈') return reloadGun(s, p, i, b);
+      if (operation === '堆疊') {
         if (a.p && !b.p) {
           b.p = a.p;
           if (a.pb === undefined) delete b.pb;
@@ -1733,7 +1763,7 @@
     setPace: (v, d) => { PACE = v; if (d) DMG_PACE = d; },
     setTune: o => { if (o.PACE) PACE = o.PACE; if (o.DMG_PACE) DMG_PACE = o.DMG_PACE; if (o.LATE_AGG) LATE_AGG = o.LATE_AGG; if (o.END_AGG) END_AGG = o.END_AGG; if (o.LATE_EX) LATE_EX = o.LATE_EX; if (o.LATE_INT) LATE_INT = o.LATE_INT; if (o.FIND_LATE) FIND_LATE = o.FIND_LATE; if (o.FIND_END) FIND_END = o.FIND_END; }, checkEnd, HACK_WINDOW, HACK_TIME, doHack, findChance, chkpnt, chkpnt2, NPC_SPEC, hackChance, hasLaptop, hackActive, D, MIN, WAVE, COST, MINREST, DIFF, newGame, advance, tick, C, clock, hm, full, alive, inArea, nextExp, safeAreas, nextWaveAreas,
     waveTime, lootOptions, wname, wkind, ATKNAME, KILLV, restGain, restRate, P, isFood, isPoisonTool, isLethalFood, isWeapon, isArmor, directEquipPlan, canUseFound, power, freeSlot,
-    setRng: f => { R = f; }, winnerRecord, _mkItem: mkItem, _pickupNew: pickupNew, SEAT, seatCls, seatNo, fastPlayOn, setFastPlay, FAST_PLAY_MINUTES, staminaCost, rengo, RENGO_AT, mulberry, _fight: fight, _strike: strike, _wantAttack: wantAttack, _aiRengo: aiRengo, _aiShop: aiShop, shopOpen, canCheckPoison, wkind, isRanged, pcOf
+    setRng: f => { R = f; }, winnerRecord, _mkItem: mkItem, _pickupNew: pickupNew, SEAT, seatCls, seatNo, fastPlayOn, setFastPlay, FAST_PLAY_MINUTES, staminaCost, moveCostRange, bagOperation, rengo, RENGO_AT, mulberry, _fight: fight, _strike: strike, _wantAttack: wantAttack, _aiRengo: aiRengo, _aiShop: aiShop, shopOpen, canCheckPoison, wkind, isRanged, pcOf
   };
   if (typeof module !== 'undefined') module.exports = G.BR;
 })(typeof window !== 'undefined' ? window : globalThis);
