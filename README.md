@@ -1,20 +1,22 @@
-# 孤島大逃殺 SOLO（Codex UI 對照版）
+# 台大 BR 單機版｜Codex UI 對照版
 
-直接用瀏覽器開啟 `index.html`。Grok BOT 版位於同一層的 `game` 資料夾。本版的進度與優勝紀錄使用各自的瀏覽器儲存鍵。
+這個專案是為了**回味台大 BR**。我們從當年玩台大資工 CSIEBR v0.9 的記憶出發，參考 BR1.19、原站留存的畫面與玩家共筆，把那場熟悉的網頁大逃殺重建成一人對 41 名電腦同學的瀏覽器遊戲。
 
-- 指令區的「原地探索」按一下就執行，移動時選目的地再按「移動」。
-- 所持品表可以直接換裝、食用、裝彈和使用物品。地上物品和戰利品可直接拿取，背包滿時交換前會確認。
-- 休息中的秒數和可回復量會自動更新。回復仍依原本規則在結束休息時結算。
+保留黑底表格、紅色 BR 徽章、禁區廣播和逐行戰報，也讓操作更符合現在的遊玩節奏。探索可以一鍵執行，撿到的裝備能當場換上，買到或搜到的食物可以直接吃。整理背包支援點按與拖曳，休息和交手等待也能看倒數。用滑鼠、手機或平板都能少做幾步，把時間留給下一個決定。
 
-歷次修改與驗證見 [Grok BOT 交接清單](GROK-HANDOFF.md)。下方保留原版的規則與來源說明。
+## 沿革
 
-一個人對 41 名電腦同學的網頁大逃殺，照台大 CSIEBR v0.9（br.csie.org，2004–2022）的流程與介面做的私人單機版，只求原汁原味。**只給 Joy 自己在本機玩，沒有部署、沒有推到任何 repo。**
-程式是自己寫的 JavaScript；戰鬥規則移植自 BR1.19（Perl 原始碼），物品／地區／福利社／合成表取自 CSIEBR 玩家共筆，結局文字用 BR1.19 原文（Joy 同意，私人使用）。
+1. **台大資工 CSIEBR v0.9** 是這次重建的出發點。戰鬥規則參考 BR1.19，地圖、物品、福利社和配方以原站資料與玩家共筆為基礎。
+2. **Grok BOT 還原版**先把流程寫成可離線執行的 JavaScript 單機版，搭配 Joy 的 era Touhou 角色設定。本機工作資料夾保留這個版本作為對照。
+3. **Codex UI 對照版**在還原版基礎上改善桌面與觸控操作，再加入直接開局、觀戰、原作同學陣容與分校決鬥等玩法。幻想鄉陣容仍可在轉校手續選用。
 
-## 怎麼開
-- 直接用瀏覽器打開 `index.html` 就能玩，不用伺服器、不用安裝、不連網。
-- iPhone：把整個資料夾放進「檔案」App，或從電腦開。（本專案沒有部署到任何地方。）
-- 進度存在瀏覽器的 localStorage（`brsolo_codex_ui_save_v3`，優勝紀錄在 `brsolo_codex_ui_meta_v1`）。
+詳細規則、實作位置與驗證紀錄見 [Grok BOT 交接清單](GROK-HANDOFF.md)。來源與製作群列於本文下方。
+
+## 怎麼玩
+
+- 線上直接開啟 [台大 BR 試玩站](https://csiebr-codex-ui.regular-derby.workers.dev/)。
+- 本機可用瀏覽器打開 `index.html`，可離線遊玩。
+- 進度存在目前瀏覽器的 localStorage，存檔鍵為 `brsolo_codex_ui_save_v3`，優勝紀錄鍵為 `brsolo_codex_ui_meta_v1`。
 
 ## 檔案
 - `index.html` 入口（依序載入 items_orig → data → engine → endings_br119 → ui）
@@ -86,12 +88,12 @@
 - 電腦同學幾乎不會駭入（要同時湊到行動電話＋PowerBook＋電池）。
 - 原版沒有勝者時全員死亡；這裡也照做，所以約五成的局會「無人生還」（23:00 全島禁區）。
 
-## 原版圖檔（`img/orig/`，私人使用）
+## 原版圖檔（`img/orig/`）
 - BR1.19（`csiebr_ref/br119/img`）：數值條 `blue/gold/green/pink/red/yellow.PNG`（disp_cmd.cgi 的拉寬 1px 圖）、受傷部位圖 `OK/H/B/A/F….jpg`（原版缺 HA、HBF，用最接近的）、背景 `BRU.gif`、學生頭像 `face/i_*.jpg`（玩家用；轉校手續選「男子／女子 N番」）、政府方頭像（坂持→板持金發，田原／近藤／野村／加藤→監察員與兵士）、林田（轉校手續）。
 - 狀態心電圖：BR1.19 的 `fine／caution／danger／dead／poison.swf`，用 Ruffle 在 headless Chromium 播放原檔、逐格截圖轉成 `*.gif`（一圈 1.47 秒，280×140 顯示成 140×70），瀏覽器不需要 Flash。
 - 地圖：2022 原站 `map.cgi`（Wayback 20220928）的格子底圖、地點圖示 `x_*.gif`、禁區 `m_danger.gif`、下一波 `m_warn.png`，放在 `img/orig/map2022/`；座標照 2022 map.cgi（山岳地帶 E-5、隧道 E-7、西村住宅街 F-2、寺院 F-9、燈塔 I-10）。
 - 版面：2022 原站 `csiebr.css`（`orig_csiebr.css`，只改 BRU.gif 路徑）＋ `display.js` 狀態表欄位（武　器、防　具、裝備小表 種／頭腕足飾、資金 n 圓）；下方「紀錄／公開訊息頻道／訊息與隊頻（傳送並更新）」；背景照原站 BODY：BRU.gif 固定置中、不重複。
-- 電腦同學仍用東方頭像。
+- 預設電腦同學用原作頭像，幻想鄉陣容使用東方頭像。
 
 ## 福利社（名稱依 2004／2008 原站說明書：在分校與廢校的「特殊」指令）
 - 玩家開局資金 5000 圓。分校（D-6）和廢校（G-3）的福利社都販售毒物判定指南及攜行用腰包，各 1000 圓。圓形罐頭 1000 圓，回復 200 耐力。
@@ -103,8 +105,8 @@
 - 台大資工 CSIEBR v0.9（br.csie.org；CSIEBR Team：zcecil, llwang, kcwu, piaip, keric, rafan, ledia, littleco, drinker, onlyblue, yoko）與其玩家共筆（Fandom、巴哈）。
 - 東方 Project（上海アリス幻樂団）；角色素材與口上取自 Joy 的 era Touhou 專案。
 
-## 同學：幻想鄉的 41 位少女
-- 41 名電腦同學改用東方角色（名字用 era Touhou 的中文譯名）。頭像全部取自 Joy 的 era Touhou 專案現成素材（`web/assets/sprites/avatar`、`sprites_src/webp`），縮成 144×160 webp 放在 `assets/th/`。
+## 幻想鄉同學（彩蛋陣容）
+- 在轉校手續選用此陣容後，41 名電腦同學改用東方角色（名字用 era Touhou 的中文譯名）。頭像全部取自 Joy 的 era Touhou 專案現成素材（`web/assets/sprites/avatar`、`sprites_src/webp`），縮成 144×160 webp 放在 `assets/th/`。
 - 21 位有原本會眨眼的動態頭像（animated webp，自帶眨眼）；18 位用立繪裁成頭像；小野塚小町、四季映姬沒有素材，只顯示名字。
 - 口頭禪／遺言／生存之道取自各角色在 era Touhou 的日常口上（沒有用到戀愛、睡覺、時停等台詞）。小町、映姬沒有口上，用一般台詞。
 - 同學全部編女子號：3年A班 女子1～21號、3年B班 女子1～20/21號；玩家選男子就是 3年A班 男子N號。
@@ -112,4 +114,4 @@
 
 ## GitHub 與 Cloudflare
 
-Cloudflare Workers Builds 會自動將本儲存庫的 main 部署至 csiebr-codex-ui Worker。遊戲是靜態網站，不需額外建置。交接文件、測試程式與實玩記錄只供儲存庫使用。
+Cloudflare Workers Builds 會將本儲存庫的 main 分支自動部署至 csiebr-codex-ui Worker。遊戲是靜態網站，無需額外建置。交接文件、測試程式與實玩紀錄供儲存庫使用。
