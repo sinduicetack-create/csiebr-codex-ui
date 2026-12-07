@@ -142,8 +142,9 @@
     ['黯然銷魂飯', '三種食材的體力與耐力回復量分別相加後乘二。'],
     ['棍棒', '和釘合成釘棍棒，可增加 20 點攻擊力並恢復耐久。'],
     ['釘棍棒', '可再和釘合成以恢復耐久。'],
-    ['簡易軍用雷達', '使用後，下次探索若同區有活人，必定找到一人。用電池或雷達用電池合成可增加次數。'],
-    ['簡易軍用雷達●改', '下次探索必定找出同區活人（如有），並在地圖顯示周圍九宮格的活人。用電池合成可增加次數。'],
+    ['簡易雷達●改', '使用後在紀錄顯示同區有無其他活人。同區無人時，回報周圍九宮格各地區。電量上限 9 格。'],
+    ['簡易軍用雷達', '使用後在紀錄顯示同區有無其他活人。同區無人時，回報周圍九宮格各地區。電量上限 10 格。'],
+    ['簡易軍用雷達●改', '下次探索必定找出同區活人（如有），並在地圖顯示周圍九宮格的活人。與電池或雷達用電池合成可充電，上限 10 格。'],
     ['■軍用雷達■', '下次探索必定找出同區活人（如有），並在地圖顯示周圍九宮格的活人。不限使用次數。']
   ]);
   function itemName(item, key, showPoisonCheck = false) {
@@ -265,7 +266,7 @@
       const hasBattery = p.items.some(item => item && hackBatteries.includes(item.n));
       guidance = `行動PC電量 ${pc.d} 格。`;
       if (pc.d > 0) {
-        guidance += `成功率 ${Math.round(B.hackChance(S, p) * 100)}%。成功後須在下一個整點前打倒分校的板持金發。`;
+        guidance += `成功率 ${Math.round(B.hackChance(S, p) * 100)}%。成功後可用的時間，是距下一個整點的兩倍。請在時限內打倒分校的板持金發。`;
         action = quickButton('special-action', 'hack', '發動駭入', true);
       } else {
         guidance += hasBattery ? '按電池那一列的「充電」。' : '需要電池或雷達用電池充電。';
@@ -295,7 +296,7 @@
     if (B.canCheckPoison(p)) sp.push(['poisoncheck', '檢查毒物']);
     const group = (label, action, options) => `<div class="quick-group"><div class="quick-label">${label}</div><div class="quick-actions">${options.map(([value, name]) => quickButton(action, value, name)).join('')}</div></div>`;
     const canExplore = p.area !== D.SCHOOL || B.hackActive(S);
-    const radarReady = p.radarReady ? '<div class="g small">軍用雷達已就緒，下次探索會優先找人。</div>' : '';
+    const radarReady = p.radarReady ? '<div class="g small">雷達已就緒。</div>' : '';
     return `${canExplore ? quickButton('explore-here', '', '原地探索', true) : ''}${radarReady}
       <div class="row quick-move"><select id="s_move" aria-label="移動目的地"><option value="">選擇目的地</option>${areaOptions(p)}</select>${quickButton('move-to', '', '移動')}</div>
       ${group('回復', 'heal-action', heal)}
@@ -339,18 +340,40 @@
       ${incomplete ? `<details class="recipe-options" id="recipe-missing"><summary>缺少材料或條件的配方</summary>${incomplete}</details>` : ''}`;
   }
 
+  function shopCategory(p) {
+    const category = D.SHOP[subArg];
+    const products = category.items.map(([name, price, wave], i) => {
+      const data = D.ITEMS[name];
+      const item = data && { ...data, n: name };
+      const available = (wave || 0) <= S.wave;
+      const buttons = !available ? `<span class="small">第 ${wave} 次禁區後上架</span>` :
+        price > p.money ? '<span class="small">資金不足</span>' : [
+          quickButton('shop-buy', `bag:${i}`, '購買'),
+          item && B.directEquipPlan(p, item) ? quickButton('shop-buy', `equip:${i}`, '購買並裝備') : '',
+          item && B.shopUseCount(p, item) ? quickButton('shop-buy', `use:${i}`, B.isFood(item) ? '購買並食用' : '購買並使用') : ''
+        ].join('');
+      return `<div class="quick-loot"><div><b>${item ? itemName(item, 'shop:' + i) : esc(name)}</b>
+        <span class="small">${price} 圓${item ? `・效 ${item.e}・數／耐 ${dlabel(item.d)}` : ''}</span></div>
+        <div class="quick-actions">${buttons}</div></div>`;
+    }).join('');
+    return `<div class="q">${esc(category.n)}</div>
+      <label for="buyqty">購買數量</label> <input type="number" id="buyqty" min="1" max="99" value="1" style="width:4em">
+      <div class="small">立即裝備或使用每次買一份。同樣的無毒飲食和可堆疊耗材會合併。</div>
+      <div class="quick-list">${products}</div>${quickButton('shop-back', '', '返回分類')}`;
+  }
+
   function subCmd(p) {
     switch (sub) {
       case 'poison': return `<div class="q">要在哪個食物裡下毒？</div><div class="sub">${itemRadios(p, x => B.isFood(x) && x.k !== 'HB')}${back}</div>${okBtn}`;
       case 'drop': return `<div class="q">要丟棄什麼？</div><div class="sub">${itemRadios(p)}${back}</div><div class="small">丟在地上的東西會留在這個區域，誰都可能撿走。</div>${okBtn}`;
       case 'combine': return `<div class="q">要合成哪些物品？</div>${recipeChoices(p)}<div class="sub">物品一 ${itemSelect(p, 'c1')}<br>物品二 ${itemSelect(p, 'c2')}<br>物品三 ${itemSelect(p, 'c3')}<br>${back}</div><div class="quick-actions">${quickButton('subok', '', '合成', true)}</div>`;
       case 'organize': return `<div class="q">整理哪兩個物品？</div><div class="sub">${itemSelect(p, 'o1')} ⇄ ${itemSelect(p, 'o2', true)}<br><span class="small">同名同效的可堆疊道具會合併，混入毒品會使整疊有毒。子彈可裝入目標槍械。</span><br>${back}</div>${okBtn}`;
-      case 'aid': return `<div class="q">要包紮哪裡？（耐力 ${B.staminaCost(S, B.COST.aid)}）</div><div class="sub">${p.inj.map(x => `<label><input type="radio" name="sel" value="${x}"> ${x}部</label>`).join('')}${back}</div>${okBtn}`;
+      case 'aid': return `<div class="q">要包紮哪裡？（耐力 ${B.staminaCost(S, B.COST.aid, p)}）</div><div class="sub">${p.inj.map(x => `<label><input type="radio" name="sel" value="${x}"> ${x}部</label>`).join('')}${back}</div>${okBtn}`;
       case 'policy': return `<div class="q">請決定行動方針。</div><div class="sub" style="text-align:center">基本方針(主動):<br><select id="pol">${D.BASIC_POL.map((x, i) => `<option value="${i}" ${i === p.pol ? 'selected' : ''}>${x.n}</option>`).join('')}</select><br>應戰方針(被動):<br><select id="bpol">${D.BATTLE_POL.map((x, i) => `<option value="${i}" ${i === p.bpol ? 'selected' : ''}>${x.n}</option>`).join('')}</select></div>${okBtn}`;
       case 'team': return `<div class="q">請輸入隊伍名稱與密碼。</div><div class="sub">隊名 <input type="text" id="tn" maxlength="12" style="width:100px"><br>密碼 <input type="text" id="tp" maxlength="8" style="width:100px"><br><span class="small">公開頻道上偶爾有人公布「隊名/密碼」。</span><br><label><input type="radio" name="sel" value="ok" checked> 加入／建立</label>${p.team ? '<label><input type="radio" name="sel" value="leave"> 離開隊伍</label>' : ''}${back}</div>${okBtn}`;
       case 'profile': return `<div class="q">修改個人資料</div><div class="sub">口頭禪 <input type="text" id="pf1" value="${esc(p.phrase)}" maxlength="30"><br>生存之道 <input type="text" id="pf2" value="${esc(p.motto)}" maxlength="30"><br>遺言 <input type="text" id="pf3" value="${esc(p.last)}" maxlength="30"><br><label><input type="radio" name="sel" value="ok" checked> 更新</label>${back}</div>${okBtn}`;
       case 'shop': return `<div class="q">要買什麼呢……（資金 ${p.money} 圓）</div><div class="sub">${D.SHOP.map((c, i) => `<label><input type="radio" name="sel" value="${i}"> ${c.n}</label>`).join('')}${back}</div>${okBtn}`;
-      case 'shopcat': { const c = D.SHOP[subArg]; return `<div class="q">${c.n}</div><div class="sub">${c.items.map(([n, pr, wv], i) => { const no = pr > p.money || (wv || 0) > S.wave; return `<label style="${no ? 'color:#666' : ''}"><input type="radio" name="sel" value="${i}" ${no ? 'disabled' : ''}> ${esc(n)} ${D.ITEMS[n] && ['毒物判定指南', '攜行用腰包'].includes(n) ? ` <span class="small">（${n === '毒物判定指南' ? '腕部，佩戴可驗毒' : '飾品，佩戴後所持品 +4 格'}）</span>` : ''} <span class="small">${pr}圓${D.ITEMS[n] ? ' 效' + D.ITEMS[n].e + ' ' + (D.ITEMS[n].k[0] === 'H' ? '數' : '耐') + D.ITEMS[n].d : ''}${(wv || 0) > S.wave ? `（第${wv}次禁區後上架）` : ''}</span></label>`; }).join('')}<div style="margin-top:4px">數量：<input type="number" id="buyqty" min="1" max="99" value="1" style="width:4em"> <span class="small">（食物同樣的會疊在一起）</span></div>${back}</div>${okBtn}`; }
+      case 'shopcat': return shopCategory(p);
       case 'rest': {
         const hk = p.rest && p.rest.type === '駭入';
         return `<div class="q">${p.rest ? p.rest.type : ''}中...</div><div class="sub">
@@ -383,11 +406,13 @@
     if (p.rest) sub = 'rest'; else if (sub === 'rest') sub = null;
     const a = D.AREAS[p.area];
     return `<div class="wrap"><h1 class="area">${a.n}(${a.c})</h1>${nav()}${localForbiddenWarning()}${speedBar()}
-      <div class="grid-top"><div class="box"><div class="in">${statusPanel(p)}</div></div>
-        <div class="rcol"><div class="box cmd"><div class="cap">指令</div><div class="in">${S.pend && S.pend.type === 'item' ? itemCmd(p) : sub ? subCmd(p) : mainCmd(p)}</div></div>${msgBox()}</div></div>
-      <div class="grid-bot">
-        <div class="box"><div class="cap">紀錄 <span class="r small">(線上 ${B.alive(S).length} 人, ${moving()} 移動中)</span></div><div class="in log">${logPanel()}</div></div>
-        <div class="box"><div class="cap">公開訊息頻道</div><div class="in chat">${chatPanel()}</div></div>
+      <div class="grid-top explore-grid">
+        <div class="box explore-status"><div class="in">${statusPanel(p)}</div></div>
+        <div class="rcol"><div class="box cmd"><div class="cap">指令</div><div class="in">${S.pend && S.pend.type === 'item' ? itemCmd(p) : sub ? subCmd(p) : mainCmd(p)}</div></div>${msgBox()}</div>
+        <div class="grid-bot explore-feed">
+          <div class="box"><div class="cap">紀錄 <span class="r small">(線上 ${B.alive(S).length} 人, ${moving()} 移動中)</span></div><div class="in log">${logPanel()}</div></div>
+          <div class="box"><div class="cap">公開訊息頻道</div><div class="in chat">${chatPanel()}</div></div>
+        </div>
       </div></div>`;
   }
   const itLine = (it, key) => `${itemName(it, key)} <span class="small">效${it.e} ${it.k === 'WG' ? '彈' : '數'}${dlabel(it.d)} ${D.KIND_LABEL[it.k] || ''}</span>`;
@@ -418,10 +443,36 @@
       <div class="quick-list">${p.items.map((item, i) => item ? `<div class="quick-loot">${itLine(item, 'swap:' + i)}${quickButton('pick-item', 'swap:' + i, '交換')}</div>` : '').join('')}${leave}</div>`;
   }
   function condText(e) { if (!e.alive) return '<span class="r">死亡</span>'; const r = e.hp / e.mhp; return r > 0.7 ? '<span class="g">健康</span>' : r > 0.4 ? '<span class="y">注意</span>' : r > 0.15 ? '<span class="r">危險</span>' : '<span class="r">瀕死</span>'; }
+  function lootVitals(p, meal) {
+    const delta = n => n > 0 ? `<span class="g">+${n}</span>` : n < 0 ? `<span class="r">−${Math.abs(n)}</span>` : '<span class="small">±0</span>';
+    const row = (label, kind, current, max, change) => `<tr><th scope="row">${label}</th>
+      <td class="loot-meter">${bar(kind, current, max)}</td><td>${current} / ${max}</td>
+      ${meal ? `<td>${delta(change)}</td>` : ''}</tr>`;
+    return `<div class="loot-vitals" aria-label="玩家體力與耐力">
+      <table class="t"><tr><th colspan="${meal ? 4 : 3}">你的狀態</th></tr>
+        ${row('體力', 'b-hp', p.hp, p.mhp, meal?.hp)}
+        ${row('耐力', 'b-sta', p.sta, p.msta, meal?.sta)}
+      </table>
+      ${meal ? `<div class="loot-meal small" role="status">食用 ${esc(meal.name)}　體力 ${delta(meal.hp)}　耐力 ${delta(meal.sta)}</div>` : ''}
+      ${p.poison ? '<div class="r small">中毒中</div>' : ''}
+    </div>`;
+  }
+
   function battleView() {
     const p = P(), pd = S.pend, e = S.st[pd.eid];
     let cmd = '';
-    if (pd.type === 'enc') {
+    if (pd.duel) {
+      const k = B.wkind(p), { turn, count, support } = pd.duel;
+      const items = B.duelItems(p).map(i => quickButton('battle', 'item:' + i, p.items[i].n === '子彈' ? '裝彈' : `使用 ${p.items[i].n}`)).join('');
+      cmd = `<div class="q">第 ${turn} 回合</div>
+        <div class="small">決鬥期間暫停島上時間。使用道具或防禦時，對方會出手。</div>
+        <div class="duel-support"><b>聲援 ${count} 人</b>　傷害 +${support * 4}%／對手命中 −${support * 3} 個百分點</div>
+        <div class="quick-actions duel-actions">
+          ${quickButton('battle', 'attack', `${B.ATKNAME[k]}（${PROF_LBL[k]}:${p.prof[k]}）`, true)}
+          ${quickButton('battle', 'guard', '防禦（減傷一半）')}${items}
+          ${quickButton('battle', 'leave', '退出決鬥')}
+        </div>`;
+    } else if (pd.type === 'enc') {
       const k = B.wkind(p);
       cmd = `<div class="q">要做什麼呢？</div>
         <label for="bmsg">訊息</label><input type="text" id="bmsg" maxlength="30" style="width:100%">
@@ -432,21 +483,24 @@
     } else if (pd.type === 'loot' || pd.type === 'corpse') {
       const opts = B.lootOptions(e), sw = pd.swapFor && opts.find(o => o.src === pd.swapFor);
       const where = o => o.src === 'w' ? '（武器）' : o.src.startsWith('eq:') ? '（防具）' : '';
+      const eatLootButton = o => B.isFood(o.it) && B.canUseFound(o.it)
+        ? quickButton('loot-item', 'eat:' + o.src, B.isLethalFood(o.it) ? '直接食用（致命）' : '直接食用')
+        : '';
       cmd = sw ? `<div class="q">${itLine(sw.it, 'loot-swap')}${armorUpgrade(p, sw.it)}<br>背包已滿。要用哪件物品交換？</div><div class="quick-list">
           ${p.items.map((item, i) => item ? `<div class="quick-loot">${itLine(item, 'swap:' + i)}${quickButton('loot-item', 'swap:' + i, '交換')}</div>` : '').join('')}
-          ${directEquipButton(p, sw.it, 'loot-item', 'equip:' + sw.src)}
+          ${directEquipButton(p, sw.it, 'loot-item', 'equip:' + sw.src)}${eatLootButton(sw)}
           ${quickButton('loot-item', 'swap:-1', '不拿這件')}</div>`
-        : `<div class="q">要奪走什麼？</div><div class="small">背包：${p.items.filter(Boolean).length}/${p.items.length}</div>${pd.warn ? `<div class="warn">${pd.warn}</div>` : ''}<div class="quick-list">
-          ${opts.map(o => `<div class="quick-loot">${itLine(o.it, 'loot:' + o.src)}${where(o)}${armorUpgrade(p, o.it)}<div class="quick-actions">${quickButton('loot-item', o.src, '拿取')}${directEquipButton(p, o.it, 'loot-item', 'equip:' + o.src)}</div></div>`).join('')}
+        : `<div class="q">${opts.length ? '要奪走什麼？' : '屍體上已沒有物品。'}</div><div class="small">背包：${p.items.filter(Boolean).length}/${p.items.length}</div>${pd.warn ? `<div class="warn">${pd.warn}</div>` : ''}<div class="quick-list">
+          ${opts.map(o => `<div class="quick-loot">${itLine(o.it, 'loot:' + o.src)}${where(o)}${armorUpgrade(p, o.it)}<div class="quick-actions">${quickButton('loot-item', o.src, '拿取')}${directEquipButton(p, o.it, 'loot-item', 'equip:' + o.src)}${eatLootButton(o)}</div></div>`).join('')}
           ${quickButton('loot-item', 'none', '離開')}</div>`;
     } else cmd = quickButton('battle', 'leave', '返回');
     const a = D.AREAS[p.area];
-    return `<div class="wrap battle"><h1 class="area">${a.n}(${a.c})</h1>${nav()}${localForbiddenWarning()}${speedBar()}
-      <div class="grid-top"><div class="box"><div class="in"><h2>${pd.type === 'corpse' ? '發現屍體' : '戰鬥發生'}</h2><div class="vs">
-        <div>${por(p, 'l')}<br>${clsOf(p)} ${sexno(p)}<br><b>${esc(p.name)}</b><br>${p.hp} / ${p.mhp}<br>${esc(B.wname(p))}</div>
+    return `<div class="wrap battle"><h1 class="area">${a.n}(${a.c})</h1>${nav()}${localForbiddenWarning()}${pd.duel ? '' : speedBar()}
+      <div class="grid-top"><div class="box"><div class="in"><h2>${pd.duel ? '分校決鬥' : pd.type === 'corpse' ? '發現屍體' : '戰鬥發生'}</h2><div class="vs">
+        <div>${por(p, 'l')}<br>${clsOf(p)} ${sexno(p)}<br><b>${esc(p.name)}</b><br>${p.hp} / ${p.mhp}${pd.duel ? `<progress aria-label="主角體力" value="${p.hp}" max="${p.mhp}"></progress>` : '<br>'}${esc(B.wname(p))}</div>
         <div class="mid">VS<br>姓名<br>體力<br>武器</div>
-        <div class="${e.alive ? '' : 'dead'}">${por(e, 'l')}<br>${e.npc ? '政府' : `${clsOf(e)} ${sexno(e)}`}<br><b>${esc(e.name)}</b><br>${condText(e)}<br>${esc(B.wname(e))}</div>
-      </div></div></div><div class="box cmd"><div class="cap">指令</div><div class="in">${cmd}</div></div></div>
+        <div class="${e.alive ? '' : 'dead'}">${por(e, 'l')}<br>${e.npc ? '政府' : `${clsOf(e)} ${sexno(e)}`}<br><b>${esc(e.name)}</b><br>${pd.duel ? `${e.hp} / ${e.mhp}<progress aria-label="對手體力" value="${e.hp}" max="${e.mhp}"></progress>` : `${condText(e)}<br>`}${esc(B.wname(e))}</div>
+      </div>${pd.type === 'loot' || pd.type === 'corpse' ? lootVitals(p, pd.lastMeal) : ''}</div></div><div class="box cmd"><div class="cap">指令</div><div class="in">${cmd}</div></div></div>
       <div class="grid-bot b2"><div class="box"><div class="cap">紀錄</div><div class="in log" style="height:auto;min-height:140px">${pd.lines.filter(l => l.c !== 'm').map(l => `<div class="${l.c === 'hd' ? 'hd2' : l.c || ''}">${l.x}</div>`).join('')}</div></div>
       <div class="box"><div class="cap">訊息</div><div class="in log" style="height:auto;min-height:140px">${pd.lines.filter(l => l.c === 'm').map(l => `<div class="m">${l.x}</div>`).join('') || ''}</div></div></div></div>`;
   }
@@ -554,7 +608,7 @@
     const closed = S.forb.includes(mapDestination) || (mapDestination === D.SCHOOL && !B.hackActive(S) && !here);
     const upcoming = !closed && areas.includes(mapDestination) && Number.isFinite(time);
     const status = closed ? '禁止進入' : upcoming ? `${B.clock(S, time).slice(0, 5)} 將成為禁區` : '可前往';
-    const [minCost, maxCost] = B.moveCostRange(P()).map(cost => B.staminaCost(S, cost));
+    const [minCost, maxCost] = B.moveCostRange(P()).map(cost => B.staminaCost(S, cost, P()));
     const reason = mapMoveBlock(here ? '目前所在地。' : closed ? '目前禁止前往。' : '');
     return `<div class="map-destination"><strong>${esc(area.n)}（${area.c}）</strong>
       <span class="${closed || upcoming ? 'upcoming-forbidden' : 'g'}">${status}</span>
@@ -716,7 +770,7 @@
   function ruleView() {
     return `<div class="wrap"><h1 class="ttl">說明書</h1>${nav()}<div class="page">
       <p>這是一個人玩的大逃殺。班上 42 人（你＋41 名電腦同學）被丟到孤島上，只有最後活著的一個人能離開。可在「指令」區直接探索或回復，也可在所持品表直接裝備或食用。</p>
-      <h2>結局（CSIEBR 三種）</h2><b>一般優勝</b>：時限內成為島上唯一的生存者。<br><b>駭客勝利</b>：用行動PC 駭入成功後，在整點前和志同道合的同學一起打倒板持金發——執行 BR 法的大人們倒下，所有存活者一起逃出，成為原作小說裡流亡的反動份子。你和政府方交戰時，同一區的隊友和想反抗的同學可能衝上來幫忙，也有人會趁亂背刺。<br><b>無人生還（流局）</b>：時限內沒有人達成條件（例如大家都下不了手），全島變成禁區，沒有生還者。
+      <h2>結局（CSIEBR 三種）</h2><b>一般優勝</b>：時限內成為島上唯一的生存者。<br><b>駭客勝利</b>：用行動PC 駭入成功後，在駭入失效前和志同道合的同學一起打倒板持金發——執行 BR 法的大人們倒下，所有存活者一起逃出，成為原作小說裡流亡的反動份子。七原秋也等原作同學若仍存活，會響應駭入廣播，向分校集結並攻擊政府方。在分校遇到監察員或板持金發時，進入一對一決鬥，島上時間暫停。在場響應的同學與隊友提供聲援，每人提高傷害 4%、降低對手命中 3 個百分點，最多計 5 人。你和政府方交戰時，同一區的隊友和想反抗的同學也可能衝上來幫忙，有人會趁亂背刺。<br><b>無人生還（流局）</b>：時限內沒有人達成條件（例如大家都下不了手），全島變成禁區，沒有生還者。
       <h2>時間</h2>遊戲時鐘預設跟現實一樣走（1x），可以切成 5x／20x／60x，也可以暫停。勾選「離開時暫停」的話，切走頁面或重新整理都會自動暫停；取消勾選就會像原版一樣，你不在的時候世界照樣運轉。
       <h2>指令</h2><b>移動</b>：到別的區域，耗 8～12 耐力（BR1.19）。<b>原地探索</b>：耗 15～19 耐力。探索（BR1.19 SEARCH2）：六成機會找人——逐一判定能不能發現對方（看你的基本方針、天氣、地區和對方的應戰方針），也可能發現屍體（三成機會可搜身）；沒找到人時可能撿到物品或察覺「什麼人潛藏著」。另外四成是撿物品或遇到地區事件：住宅街的烏鴉、山岳地帶的落石、森林地帶的野狗、源二郎池滑落池中。移動到新區域也會做一次找人判定。原地探索找到新物品或遇到事件時，獲得 1 點經驗。<br>
       <b>物品</b>：基本 5 格，裝備攜行用腰包後可用 9 格。在所持品表按「裝備」或「換裝」來更換武器或防具，按「食用」吃掉一份食物。拖曳物品名稱旁的 ⠿ 可移動、交換或堆疊。將子彈拖到槍械可裝彈。可從指令區合成或丟棄物品。<br>
@@ -724,8 +778,8 @@
       <b>特殊</b>：行動方針、隊伍、個人資料；在分校和廢校可以進福利社（錢只能靠殺人拿；部分商品要第 N 次禁區後才上架）。烹飪社、茶道社及佩戴毒物判定指南的玩家可以檢查毒物（耗耐力 30）。檢查後可點所持品名稱旁的 ⓘ 看該格結論；體耐雙回復食物不在檢查範圍。烹飪社、茶道社的下毒傷害為兩倍。身上有行動PC 就能駭入（資訊社成功率最高）。
       <h2>耐力</h2>耐力不夠就不能移動、探索，連攻擊都需要耐力。耐力是一切的本錢——吃得越多、睡得越安穩，能打的架就越多。
       <h2>戰鬥</h2>發現對方後，依先制判定（基本方針＋天氣）決定是你先出手，還是被對方偷襲。被攻擊的一方有一半機率反擊（專心治療、逃跑狀態不反擊），但<b>武器距離</b>要對得上：近戰（毆、劍、沒子彈的槍）是近距離、投擲和有子彈的槍是中距離、爆裂物是遠距離；距離不同就「不能反擊」。打倒對方可以拿走他的資金，也可以逐件拿取戰利品，拿夠了按「離開」。<br>
-      武器分 <b>毆、槍、劍、投、爆</b> 五系（原版），每系熟練度分開計算。每次攻擊（不論命中）該系熟練 +1；熟練每 20 點傷害倍率提高一級（0.9→1.15）。原版沒有爆擊也沒有迴避。<br>
-      命中率＝武器基礎命中（棍棒、刀劍約 80%，空手和投擲約 70%，槍和爆裂物約 50%；沒子彈的槍改當棍子用）＋ 熟練度每 20 點 +1%，頭部受傷 -20%。<br>
+      武器分 <b>毆、槍、劍、投、爆</b> 五系（原版），每系熟練度分開計算。每次攻擊（不論命中）該系熟練 +1；熟練每 20 點傷害倍率提高一級（0.9→1.15）。本版有隱藏幸運值。暴擊必定造成隨機部位負傷。命中暴擊會提高傷害、加倍磨損防具，並公布在進行狀況。未命中也可能擦中。高傷害暴擊若致命，物品會散落在當地。<br>
+      投系攻擊必定命中。其他武器以基礎命中判定（空手與毆系 70%、劍系 80%、有彈槍與爆系 50%、無彈槍 80%），熟練度每 20 點加 1 個百分點，頭傷扣 20 個百分點，另計社團修正。弓道社與射擊社的槍系基礎命中 +25 個百分點，空手道社與格鬥社的毆系和空手基礎命中 +25 個百分點。爆系傷害以武器效值與爆系熟練度為基礎，無視角色防禦，仍扣除防具效值。投系武器效值照算，角色基本攻擊只計一半。傷害無視防具，仍扣除角色防禦，每次命中會磨損可消耗的防具。<br>
       傷害大約是（武器攻擊＋攻擊力）× 方針、地形、天氣倍率 × 熟練倍率（0.9～1.15）減掉對方的防禦，再取一半到全部。所以剛開學拿十手打人通常只有 1 點，等級、熟練度和好武器疊起來才會越打越痛。<span class="small">（本作把一局壓縮在 3 小時：公式算出的傷害（含最低 1 點）再 ×3，相當於大家的體力池縮小；原版一局要跑好幾天。）</span><br>
       防具相剋（2004 官方規則）：只有名稱含「防彈」的防具有剋制——被槍打中時 70% 機率傷害降為 1/10；被劍砍中時 70% 機率傷害 +50%。其他防具沒有剋制。<br>
       <b>耐久</b>：近戰武器每打中一次耐久 -1；防具每被打中一次，身上每件防具耐久 -1；歸零就壞掉。<br>
@@ -740,7 +794,7 @@
       <h2>社團</h2>${D.CLUBS.map(c => `<b>${c.n}</b>：${c.note}`).join('<br>')}
       <h2>合成</h2>${D.RECIPES.map(r => `${r[0].join(' ＋ ')} → ${r[1]}`).join('<br>')}
       <h2>駭入結局</h2>行動電話＋PowerBook 合成「行動PC」，用「電池」或「雷達用電池」充電（每顆 +5 格）。每次按下去馬上判定、耗 1 格電。原站共筆：資訊社約 1/4 成功，其他社團約 1/9，<span class="r">整點（XX:00）一定失敗</span>。原版的風險也在：約 5% 機率機材損壞，其中一成頸環當場爆炸（政府的處刑）。PowerBook、行動電話有人在轉學時就分配到，不然就四處找；第二次禁區後福利社也有賣（各 2000 元，電池 1000 元）。<br>
-      成功後所有禁區解除，<span class="r">到下一個整點失效</span>（CSIEBR：駭入效果每小時整點失效），禁區立刻全部恢復，還待在裡面的人頸環爆炸。政府方依 BR1.19 名單出現：板持金發＋監察員 4 名守在分校，兵士 15 名分散在其他地區；裝備照原站共筆（板持金發：氫粒子水槍、青山西裝…；監察員：A式突擊步槍、高級軍服…；兵士：B式突擊步槍、軍服）。能力值與裝備效果依難度縮放。他們不會主動找人，但被發現時會應戰或先開槍。板持金發偶爾會「燃燒生命」（體力減半換取不可思議的力量）。在整點前打倒板持金發，所有存活者一起逃出（駭客勝利）；同一區的隊友和反抗派同學會幫你打，攪局派可能背刺你。有些同學會去幫忙，也有人會趁亂背刺正在跟士兵戰鬥的人。
+      成功後所有禁區解除，<span class="r">維持距下一個整點剩餘時間的兩倍</span>。時限一到，禁區立刻全部恢復，還待在裡面的人頸環爆炸。政府方依 BR1.19 名單出現：板持金發＋監察員 4 名守在分校，兵士 15 名分散在其他地區；裝備照原站共筆（板持金發：氫粒子水槍、青山西裝…；監察員：A式突擊步槍、高級軍服…；兵士：B式突擊步槍、軍服）。能力值與裝備效果依難度縮放。他們不會主動找人，但被發現時會應戰或先開槍。老師、監察員、兵士的防具耐久依序為 25、15、10，每次命中都會磨損。板持金發偶爾會「燃燒生命」，體力減半，簡單與普通難度的該擊攻擊力倍率為 2，困難為 4。在駭入失效前打倒板持金發，所有存活者一起逃出（駭客勝利）；同一區的隊友和反抗派同學會幫你打，攪局派可能背刺你。有些同學會去幫忙，也有人會趁亂背刺正在跟士兵戰鬥的人。
       <h2>贏的訣竅</h2>原版的老手都知道：滾雪球。守在人會經過的地方偷襲新手、搶他們的麵包和水；或是在池塘一直挖罐頭補耐力。耐力越多→能打越多架→熟練度和等級越高→越容易一擊斃命→搶到更多東西。
       <h2>製作群與來源</h2>${sourceCredits()}</div></div>`;
   }
@@ -954,7 +1008,9 @@
     if (action === 'loot-item') {
       const pd = S.pend;
       if (pd?.type !== 'loot' && pd?.type !== 'corpse') return;
-      if (value.startsWith('equip:')) {
+      if (value.startsWith('eat:')) {
+        C.eatLoot(S, value.slice(4));
+      } else if (value.startsWith('equip:')) {
         const src = value.slice(6);
         const incoming = B.lootOptions(S.st[pd.eid]).find(o => o.src === src);
         if (!incoming || !confirmDirectEquip(p, incoming.it)) return;
@@ -1027,13 +1083,15 @@
       case 'team': if (v === 'leave') C.leaveTeam(S); else C.team(S, clean(val('tn'), 12), clean(val('tp'), 8)); sub = null; break;
       case 'profile': C.profile(S, clean(val('pf1'), 30), clean(val('pf2'), 30), clean(val('pf3'), 30)); sub = null; break;
       case 'shop': if (v === null) return toast('請選擇分類'); subArg = +v; sub = 'shopcat'; break;
-      case 'shopcat': if (v === null) return toast('請選擇商品'); C.buy(S, subArg, +v, +(val('buyqty') || 1)); break;
     }
     after();
   }
   function decideBattle(action) {
     if (!S?.pend || view !== 'game') return;
-    if (S.pend.type === 'enc') {
+    if (S.pend.duel && action !== 'leave') {
+      if (action.startsWith('item:')) C.duelTurn(S, 'item', Number(action.slice(5)));
+      else C.duelTurn(S, action);
+    } else if (S.pend.type === 'enc') {
       if (action === 'attack') C.attack(S, clean(val('bmsg'), 30));
       else if (action === 'leave') C.flee(S);
       else return;
@@ -1050,11 +1108,11 @@
     const leave = $('[data-act="battle"][data-value="leave"]');
     const opponent = S.st[S.pend.eid];
     const nearby = opponent.alive && opponent.area === P().area;
-    const waiting = nearby && opponent.tagP && !B.rengo(S);
+    const waiting = B.battleWaitingOpponent(S);
     let text = nearby ? '' : '對手已離開或倒下。';
     if (waiting) {
       const remain = Math.max(1, Math.ceil((opponent.nextAct - S.gt) / S.speed / 1000));
-      text = `剛交手過。對手下次行動約剩 ${mmss(remain * 1000)}${S.paused ? '（已暫停）' : '（實際時間）'}。`;
+      text = `剛交手過。對手下次行動約剩 ${mmss(remain * 1000)}${S.paused ? '（已暫停）' : '（實際時間）'}。${S.speed > 1 ? '等待結束自動切回 1×。' : ''}`;
     }
     attack.disabled = !nearby || !!waiting;
     const leaveText = attack.disabled ? '返回' : '逃跑';
@@ -1120,6 +1178,24 @@
       case 'end-rest':
         if (S && !S.over && view === 'game') commandAction(a, el.dataset.value);
         break;
+      case 'shop-back':
+        if (view === 'game' && sub === 'shopcat') { sub = 'shop'; after(); }
+        break;
+      case 'shop-buy': {
+        if (view !== 'game' || sub !== 'shopcat' || !S || S.over || S.pend) break;
+        const [mode, index] = el.dataset.value.split(':');
+        const stock = D.SHOP[subArg]?.items[Number(index)];
+        if (!stock) break;
+        if (mode === 'equip') {
+          const item = { ...D.ITEMS[stock[0]], n: stock[0] };
+          if (!confirmDirectEquip(P(), item)) break;
+        }
+        const quantity = Math.min(99, Math.max(1, Math.floor(Number(val('buyqty')) || 1)));
+        C.buy(S, subArg, Number(index), quantity, mode);
+        save();
+        render(true);
+        break;
+      }
       case 'subok': decideSub(); break;
       case 'battle': decideBattle(el.dataset.value); break;
       case 'prepare-recipe': {

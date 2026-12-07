@@ -30,6 +30,14 @@ table.t tr:first-child>th,.hd{background:#003;color:#fff;font-weight:bold;white-
 .grid-top{display:grid;grid-template-columns:1fr 205px;gap:6px}
 .grid-bot{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-right:211px}
 .grid-bot.b2{margin-right:0;grid-template-columns:3fr 2fr}
+.explore-grid{grid-template-areas:"status commands" "feed commands";grid-template-rows:max-content 1fr;align-items:start}
+.explore-status{grid-area:status;margin-bottom:0}
+.explore-grid>.rcol{grid-area:commands}
+.explore-feed{grid-area:feed;margin-right:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:760px){
+  .explore-grid{grid-template-areas:"status" "commands" "feed";grid-template-rows:auto}
+  .explore-feed{grid-template-columns:minmax(0,1fr)}
+}
 .status td{font-size:12px}
 .barw{line-height:0;white-space:nowrap;font-size:0}
 .barw img{display:inline-block;vertical-align:middle;image-rendering:pixelated}
@@ -216,3 +224,15 @@ button.map-target:hover,button.map-target:focus-visible,button.map-target[aria-p
 .armor-upgrade{display:inline-block;padding:1px 4px;border:1px solid #7cf07c;border-radius:3px;background:#15351b;color:#b9ff93;font-weight:bold;white-space:nowrap}
 
 .source-credits{line-height:1.8;color:#bbb}
+
+/* 分校決鬥沿用既有戰鬥框與指令。 */
+.duel-support{margin:6px 0;padding:4px 6px;border:1px solid #669;color:#ffe49a}
+.battle .vs progress{display:block;width:min(100%,120px);height:9px;margin:3px auto;accent-color:#239c42}
+@media (pointer:coarse){.duel-actions .quick-btn{min-height:44px}}
+
+.crit-gold{color:#ffd65a;font-weight:bold}
+
+.loot-vitals{width:min(100%,390px);margin:10px auto 6px;text-align:center}
+.loot-vitals .loot-meter{width:50%;min-width:50px}
+.loot-vitals td:not(.loot-meter){white-space:nowrap}
+.loot-meal{margin-top:6px}
