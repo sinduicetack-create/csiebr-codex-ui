@@ -180,7 +180,7 @@ button.gear-name{display:inline;padding:0;border:0;background:transparent;color:
 button.gear-name:hover{background:transparent;color:#fff1ba}
 button.gear-name:focus-visible{outline:2px solid #ffe49a;outline-offset:2px}
 .gear-info{display:inline-block;margin-inline-start:.25em;text-decoration:none}
-.gear-note{position:fixed;z-index:12;width:max-content;max-width:min(290px,calc(100% - 16px));padding:9px 11px;border:1px solid #d9bd6a;border-radius:3px;background:#161525;color:#fff;box-shadow:0 3px 10px #000a;font-size:14px;line-height:1.5}
+.gear-note{pointer-events:none;position:fixed;z-index:12;width:max-content;max-width:min(290px,calc(100% - 16px));padding:9px 11px;border:1px solid #d9bd6a;border-radius:3px;background:#161525;color:#fff;box-shadow:0 3px 10px #000a;font-size:14px;line-height:1.5}
 .gear-note > div{white-space:pre-line;overflow-wrap:anywhere}
 .gear-note strong{display:block;margin-bottom:3px;color:#ffe49a}
 
@@ -236,3 +236,7 @@ button.map-target:hover,button.map-target:focus-visible,button.map-target[aria-p
 .loot-vitals .loot-meter{width:50%;min-width:50px}
 .loot-vitals td:not(.loot-meter){white-space:nowrap}
 .loot-meal{margin-top:6px}
+.map-hover{min-height:8.5em;margin:6px 0}
+.map-items{margin:6px 0}
+.map-items td.l{text-align:left}
+.map-items th{text-align:left}

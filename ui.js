@@ -69,7 +69,7 @@
     info += ` <span class="fast-play" data-fast-info ${fast ? '' : 'hidden'}>快速遊玩中（剩 <span data-fast-time>${fast ? mmss((S.fastPlay.until - S.gt) / S.speed) : ''}</span>）</span>`;
     return `<div class="bar">時間速度：${sp}<button data-act="pause">${S.paused ? '▶ 繼續' : '⏸ 暫停'}</button>
       <label><input type="checkbox" data-act="autopause" ${S.autoPause ? 'checked' : ''}>離開時暫停</label>
-      <label title="耐力消耗減半、休息時耐力回復加倍"><input type="checkbox" data-act="fast-play" ${fast ? 'checked' : ''}>快速遊玩模式</label>
+      <label title="耐力消耗減半"><input type="checkbox" data-act="fast-play" ${fast ? 'checked' : ''}>快速遊玩模式</label>
       <span>難度：${B.DIFF[S.diff].n}</span><span>${info}</span></div>
       ${S.paused ? '<div class="warn" style="text-align:center">遊戲暫停中（時間停止，電腦玩家也不會行動）。按「▶ 繼續」恢復。</div>' : ''}`;
   }
@@ -85,7 +85,7 @@
   const PROF_ORDER = ['毆', '槍', '斬', '投', '爆'];
   function dateLine() {
     const d0 = new Date(S.created || Date.now());
-    const mins = 20 * 60 + Math.floor(S.gt / 60000); const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + Math.floor(mins / 1440));
+    const mins = 20 * 60 + Math.floor(S.gt * B.CLOCK_K / 60000); const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + Math.floor(mins / 1440));
     return `${d.getMonth() + 1}月 ${d.getDate()}日 星期${'日一二三四五六'[d.getDay()]} <span data-clock>${B.clock(S)}</span>`;
   }
   // 狀態：BR1.19 的 fine／caution／danger／dead／poison.swf（以 Ruffle 播放原檔逐格轉成 GIF）＋受傷部位圖（OK／H／B／A／F.jpg）
@@ -111,7 +111,7 @@
   const hackItemNotes = new Map([
     ['行動電話', '駭入材料。與 PowerBook 合成行動PC。可能是開局分發品，福利社在第二波禁區後也會上架。'],
     ['PowerBook', '駭入材料。與行動電話合成行動PC。可在清水池探索，福利社在第二波禁區後也會上架。'],
-    ['行動PC', '駭入用道具。使用電池充電後，可從「特殊」或本列發動駭入。每次通常耗 1 格電，整點那一分鐘一定失敗。'],
+    ['行動PC', '駭入用道具。使用電池充電後，可從「特殊」或本列發動駭入。每次通常耗 1 格電，每個整點的前 4 分鐘（XX:00–XX:03）一定失敗。'],
     ['電池', '可替行動PC補電。背包有行動PC時會優先充它；沒有時可替雷達換電池。'],
     ['雷達用電池', '可替雷達或行動PC補電。行動PC沒電或背包沒有雷達時，會優先充行動PC。']
   ]);
@@ -122,23 +122,27 @@
     if (hackBatteries.includes(item.n)) return quickButton('use-item', i, '充電');
     const slot = B.isWeapon(item) ? '武器' : armorSlot[item.k];
     const worn = B.isWeapon(item) ? p.w : p.eq[item.k];
-    const label = slot ? `${worn ? '換裝' : '裝備'} · ${slot}` : B.isFood(item) ? (B.isLethalFood(item) ? '食用（致命）' : '食用') : item.n === '子彈' ? '裝彈' : '使用';
+    const label = slot ? `${worn ? '換裝' : '裝備'} · ${slot}` : B.isFood(item) ? '食用' : item.n === '子彈' ? '裝彈' : '使用';
     const hint = worn ? `目前：${worn.n}，效 ${worn.e}／${dlabel(worn.d)}。舊裝會放回這一格。` : '';
     return quickButton('use-item', i, label, false, hint);
   }
   const specialItemNotes = new Map([
     ['御神籤', '抽籤隨機增減攻擊、防禦與目前體力。凶籤可能使體力歸零。佩戴★月影翩翩吸運符★時必定抽到大吉。'],
+    ['可燃式烏龍茶', '標籤寫著烏龍茶，其實是點著了火的生命之水。丟出去很燙，喝下去更燙，請不要當茶喝。'],
+    ['先人的筆記', '好像是之前參與者留下的紀錄…'],
+    ['地圖', '這個島嶼的詳細地理地圖。'],
+    ['BR地圖', '腕欄飾品（與毒物判定指南共用腕欄，只能戴一個）。佩戴後，在地圖頁把滑鼠移到地區上（手機則點選地區），就能看到該區的探索・挖掘品。'],
     ['★月影翩翩吸運符★', '飾品。必須佩戴在飾品欄，使用御神籤才會必定抽到大吉。'],
     ['磨刀石', '使用時手上須裝備劍系武器。攻擊力 +5、有限耐久 +5，並獲得 1 點經驗。'],
     ['■DeathNote■', '寫下隨機一名其他角色的名字。若對方還活著，就會死亡；若對方已死，這本筆記也會消耗。每局探索最多出現三本。'],
-    ['輕油', '食用會立即死亡。可保留作合成素材。'],
-    ['汽油', '食用會立即死亡。可保留作合成素材。'],
+    ['輕油', '合成用道具。不能食用。'],
+    ['汽油', '合成用道具。不能食用。'],
     ['肥料', '食用回復 10 耐力。也可用於合成。'],
     ['阿茲卡班通緝令', '一次清除全島所有屍體及屍體上的戰利品。原先已掉在地上的物品會保留。'],
     ['毒物說明書', '佩戴時對食物下毒，之後食用該食物的毒傷為 1.5 倍。烹飪社、茶道社或幽靈的毒藥優先使用 2 倍。'],
     ['幽靈的毒藥', '用於食物時會使毒傷為 2 倍。'],
     ['大天使的氣息', '體力與耐力各回復 1000 點，治癒所有部位負傷，並解除中毒。使用者會公布在進行狀況與紀錄。'],
-    ['大天兵的氣息', '食用會立即死亡，結果會公開顯示在進行狀況。'],
+    ['大天兵的氣息', '體力與耐力各回復 1000 點，治癒所有部位負傷，並解除中毒。使用者會公布在進行狀況與紀錄。'],
     ['黯然銷魂飯', '三種食材的體力與耐力回復量分別相加後乘二。'],
     ['棍棒', '和釘合成釘棍棒，可增加 20 點攻擊力並恢復耐久。'],
     ['釘棍棒', '可再和釘合成以恢復耐久。'],
@@ -155,8 +159,10 @@
       if (item.k === 'DB' && item.start) notes.push('這件開局防具不能用針線包修補。');
     }
     if (item.n === '毒物判定指南' && item.k === 'DA') notes.push('佩戴後可使用「特殊 → 檢查毒物」，一般消耗 30 耐力，快速遊玩時消耗 15。');
-    if (item.n === '攜行用腰包' && item.k === 'DO') notes.push('佩戴後所持品增加 4 格，總共可放 9 格。腰包損壞時，放不回原有 5 格的物品會掉在地上。');
-    if (showPoisonCheck && B.isFood(item) && item.k !== 'HB' && typeof item.poisonChecked === 'boolean') {
+    if (item.n === '攜行用腰包' && item.k === 'DO') notes.push('佩戴後所持品增加 4 格，總共可放 10 格。腰包損壞時，放不回原有 6 格的物品會掉在地上。');
+    if (showPoisonCheck && B.isUncheckableFood(item)) {
+      notes.push('驗毒結果：無法驗。這種東西不像能判定的食物。');
+    } else if (showPoisonCheck && B.isFood(item) && typeof item.poisonChecked === 'boolean') {
       notes.push(item.poisonChecked ? '驗毒結果：這份食物聞起來不對勁。' : '驗毒結果：這份食物看起來沒有問題。');
     }
     const hackNote = hackItemNotes.get(item.n);
@@ -266,7 +272,7 @@
       const hasBattery = p.items.some(item => item && hackBatteries.includes(item.n));
       guidance = `行動PC電量 ${pc.d} 格。`;
       if (pc.d > 0) {
-        guidance += `成功率 ${Math.round(B.hackChance(S, p) * 100)}%。成功後可用的時間，是距下一個整點的兩倍。請在時限內打倒分校的板持金發。`;
+        guidance += `成功率 ${Math.round(B.hackChance(S, p) * 100)}%。成功後可用的時間，是距下一個「4 小時節點」（00:00／04:00／08:00）的兩倍，最長 8 小時。請在時限內打倒分校的板持金發。`;
         action = quickButton('special-action', 'hack', '發動駭入', true);
       } else {
         guidance += hasBattery ? '按電池那一列的「充電」。' : '需要電池或雷達用電池充電。';
@@ -277,7 +283,7 @@
       guidance = missing.length ? `需要行動電話與 PowerBook 合成行動PC。還缺：${missing.join('、')}。` : '行動電話和 PowerBook 已備齊。';
       if (!missing.length) action = quickButton('special-action', 'assemble-pc', '合成行動PC', true);
     }
-    const hour = pc?.d > 0 ? `<div class="r" data-hack-hour ${B.clock(S).slice(3, 5) === '00' ? '' : 'hidden'}>整點這一分鐘嘗試一定失敗。</div>` : '';
+    const hour = pc?.d > 0 ? `<div class="r" data-hack-hour ${B.hourWindow(S) ? '' : 'hidden'}>整點前後（XX:00–XX:03）嘗試一定失敗。</div>` : '';
     return `<div class="hack-controls"><strong>駭入系統</strong><div>${guidance}</div>${hour}${action}</div>`;
   }
 
@@ -415,7 +421,12 @@
         </div>
       </div></div>`;
   }
-  const itLine = (it, key) => `${itemName(it, key)} <span class="small">效${it.e} ${it.k === 'WG' ? '彈' : '數'}${dlabel(it.d)} ${D.KIND_LABEL[it.k] || ''}</span>`;
+  function poisonBadge(it) {
+    if (it.poisonChecked === 'uncheckable') return ' <span class="y">〔無法驗〕</span>';
+    if (typeof it.poisonChecked === 'boolean') return it.poisonChecked ? ' <span class="r">〔聞起來不對勁〕</span>' : ' <span class="g">〔看起來沒有問題〕</span>';
+    return '';
+  }
+  const itLine = (it, key, check = false) => `${itemName(it, key, check)} <span class="small">效${it.e} ${it.k === 'WG' ? '彈' : '數'}${dlabel(it.d)} ${D.KIND_LABEL[it.k] || ''}</span>${check ? poisonBadge(it) : ''}`;
   // BR1.19 ITEMGET 後的處理畫面：「要如何處理這個道具？」捨棄／撿；放不下時「丟掉哪個？」
   function directEquipButton(p, item, action, value) {
     const plan = B.directEquipPlan(p, item);
@@ -436,7 +447,7 @@
     const pd = S.pend, it = pd.it, full = pd.full || B.freeSlot(p) < 0;
     const head = `<div class="q">${itLine(it, 'found')}${armorUpgrade(p, it)} <span class="c">${pd.tp || ''}</span> 發現。</div><div class="small">${esc(pd.note || '')}</div>`;
     const leave = quickButton('pick-item', 'leave', '放棄（留在原地）');
-    const use = B.canUseFound(it) ? quickButton('pick-item', 'use', B.isFood(it) ? (B.isLethalFood(it) ? '立即食用（致命）' : '立即食用') : '立即使用') : '';
+    const use = B.canUseFound(it) ? quickButton('pick-item', 'use', B.isFood(it) ? '立即食用' : '立即使用') : '';
     const equip = directEquipButton(p, it, 'pick-item', 'equip');
     if (!full) return `${head}<div class="quick-actions">${quickButton('pick-item', 'take', '拾取', true)}${equip}${use}${leave}</div>`;
     return `${head}<div class="q">背包已滿。要用哪件物品交換？</div>${use || equip ? `<div class="quick-actions">${use}${equip}</div>` : ''}
@@ -483,16 +494,19 @@
     } else if (pd.type === 'loot' || pd.type === 'corpse') {
       const opts = B.lootOptions(e), sw = pd.swapFor && opts.find(o => o.src === pd.swapFor);
       const where = o => o.src === 'w' ? '（武器）' : o.src.startsWith('eq:') ? '（防具）' : '';
+      const lootChecked = it => B.canCheckPoison(p) && B.isFood(it) && it.poisonChecked !== undefined;
+      const canCheckLoot = B.canCheckPoison(p) && e.items.some(it => B.isFood(it) && it.poisonChecked === undefined);
+      const checkLootButton = canCheckLoot ? quickButton('loot-item', 'check', `毒見（檢查身上的食物，耗耐力 ${B.staminaCost(S, B.COST.poisonCheck, p)}）`) : '';
       const eatLootButton = o => B.isFood(o.it) && B.canUseFound(o.it)
-        ? quickButton('loot-item', 'eat:' + o.src, B.isLethalFood(o.it) ? '直接食用（致命）' : '直接食用')
+        ? quickButton('loot-item', 'eat:' + o.src, '直接食用')
         : '';
       cmd = sw ? `<div class="q">${itLine(sw.it, 'loot-swap')}${armorUpgrade(p, sw.it)}<br>背包已滿。要用哪件物品交換？</div><div class="quick-list">
           ${p.items.map((item, i) => item ? `<div class="quick-loot">${itLine(item, 'swap:' + i)}${quickButton('loot-item', 'swap:' + i, '交換')}</div>` : '').join('')}
           ${directEquipButton(p, sw.it, 'loot-item', 'equip:' + sw.src)}${eatLootButton(sw)}
           ${quickButton('loot-item', 'swap:-1', '不拿這件')}</div>`
         : `<div class="q">${opts.length ? '要奪走什麼？' : '屍體上已沒有物品。'}</div><div class="small">背包：${p.items.filter(Boolean).length}/${p.items.length}</div>${pd.warn ? `<div class="warn">${pd.warn}</div>` : ''}<div class="quick-list">
-          ${opts.map(o => `<div class="quick-loot">${itLine(o.it, 'loot:' + o.src)}${where(o)}${armorUpgrade(p, o.it)}<div class="quick-actions">${quickButton('loot-item', o.src, '拿取')}${directEquipButton(p, o.it, 'loot-item', 'equip:' + o.src)}${eatLootButton(o)}</div></div>`).join('')}
-          ${quickButton('loot-item', 'none', '離開')}</div>`;
+          ${opts.map(o => `<div class="quick-loot">${itLine(o.it, 'loot:' + o.src, lootChecked(o.it))}${where(o)}${armorUpgrade(p, o.it)}<div class="quick-actions">${quickButton('loot-item', o.src, '拿取')}${directEquipButton(p, o.it, 'loot-item', 'equip:' + o.src)}${eatLootButton(o)}</div></div>`).join('')}
+          ${checkLootButton}${quickButton('loot-item', 'none', '離開')}</div>`;
     } else cmd = quickButton('battle', 'leave', '返回');
     const a = D.AREAS[p.area];
     return `<div class="wrap battle"><h1 class="area">${a.n}(${a.c})</h1>${nav()}${localForbiddenWarning()}${pd.duel ? '' : speedBar()}
@@ -549,7 +563,7 @@
           <div class="small">預設與《大逃殺》原作同學同場。</div></div>
         <div>難度：<select id="r_diff"><option value="easy">簡單</option><option value="normal" selected>普通</option><option value="hard">困難</option></select>
           <label style="margin-left:8px"><input type="checkbox" id="r_fast_play"> 快速遊玩模式</label></div>
-        <div class="small">（快速遊玩模式：啟用後 ${B.FAST_PLAY_MINUTES} 遊戲分鐘內，耐力消耗減半、休息時耐力回復加倍。可在遊戲中開關）</div>
+        <div class="small">（快速遊玩模式：啟用後 ${B.FAST_PLAY_MINUTES * B.CLOCK_K / 60} 遊戲小時內，耐力消耗減半。可在遊戲中開關）</div>
       </div>
       <div class="opt"><div class="cap">以下可省略不輸入</div>
         <div class="orow"><span>口頭禪：</span><input type="text" id="r_phrase" maxlength="30" value="${esc(reg && reg.phrase || '')}"><div class="small">(殺死別人時的台詞，可不輸入)</div></div>
@@ -590,7 +604,7 @@
       '既然參加了游戲就要全力以赴，老師可不想看到沒勝利者呢！', '你們每個人將被派發到一個物品包，裡面有食物和水，指南針，以及一件武器。', '下面開始，按照學號，拿好你們的東西，一個個離開這裡！」'];
     return `<div class="wrap"><h1 class="ttl">登錄完成</h1><div class="page story" style="text-align:center;line-height:1.8">
       ${L.map(l => l === '%FACE' ? `<div style="margin:8px 0">${porImg(FACE('i_sakamochi'), 'l', '板持')}</div>` : l[0] === '@' ? `<div class="r" style="font-size:1.4em;font-weight:bold;margin:8px 0">${l.slice(1)}</div>` : esc(l)).join('<br>')}
-      <div class="small y" style="margin-top:12px">（本機版：每 30 分鐘廣播一次禁止區域，時限 3 小時。）</div></div>
+      <div class="small y" style="margin-top:12px">（本機版：每 2 小時廣播一次禁止區域，20:00 開始、隔天 08:00 全島封鎖；遊戲時鐘比現實快 4 倍。）</div></div>
       <div style="text-align:center;margin-top:10px"><button class="big" data-act="startshop">先去福利社</button> <button class="big" data-act="startgame">離開分校</button></div></div>`;
   }
   function mapMoveBlock(reason) {
@@ -599,10 +613,23 @@
     return reason;
   }
 
+  // 地圖：該區的探索・挖掘品（直接取自 D.AREAS[i].pool 與 B.DIG_POOL，與 engine.randomPoolItem/digItem 同一份資料）
+  function mapItemsHtml(i) {
+    const a = D.AREAS[i]; if (!a || !canMapInfo()) return '';
+    const uniq = list => [...new Set(list)];
+    const nm = n => `${esc(n)}<span class="small">（${esc(D.KIND_LABEL[D.ITEMS[n]?.k] || '道具')}）</span>`;
+    const fixed = uniq(a.pool || []), dig = a.dig ? uniq(B.DIG_POOL) : [];
+    return `<table class="t map-items"><tr><th colspan="2">${esc(a.n)}（${a.c}）的探索・挖掘品</th></tr>
+      <tr><th>固定產物</th><td class="l">${fixed.length ? fixed.map(nm).join('、') : '（無）'}</td></tr>
+      ${a.dig ? `<tr><th>挖掘</th><td class="l">${dig.map(nm).join('、')}<span class="small">（挖到的食物偶爾有毒）</span></td></tr>` : ''}
+      <tr><th>其他</th><td class="l small">各地共通的隨機物品也會出現。</td></tr></table>`;
+  }
+  const canMapInfo = () => !!S && B.hasBRMap(P());
+  const mapHoverHint = () => canMapInfo() ? '<div class="small">滑鼠移到地區上（或點選地區）可查看該區的探索・挖掘品。</div>' : '<div class="small">佩戴「BR地圖」（腕欄）後，可在這裡查看各地區的探索・挖掘品。</div>';
   function mapDestinationDetails() {
     const area = D.AREAS[mapDestination];
     if (!area) return `<div class="map-destination">${S ? '選一個地區查看移動資訊。' : '選一個地區查看介紹。開始遊戲後才能移動。'}</div>`;
-    if (!S) return `<div class="map-destination"><strong>${esc(area.n)}（${area.c}）</strong><span>${esc(area.f)}</span></div>`;
+    if (!S) return `<div class="map-destination"><strong>${esc(area.n)}（${area.c}）</strong><span>${esc(area.f)}</span></div>${mapItemsHtml(mapDestination)}`;
     const { areas, time } = upcomingForbidden();
     const here = P().area === mapDestination;
     const closed = S.forb.includes(mapDestination) || (mapDestination === D.SCHOOL && !B.hackActive(S) && !here);
@@ -614,7 +641,7 @@
       <span class="${closed || upcoming ? 'upcoming-forbidden' : 'g'}">${status}</span>
       ${upcoming ? `<span>剩 <span data-local-forbidden>${mmss((time - S.gt) / S.speed)}</span> 實際時間</span>` : ''}
       ${!here && !closed && !S.over ? `<span>耗耐力約 ${minCost}–${maxCost}（現有 ${P().sta}）</span>` : ''}
-      ${reason ? `<span class="small">${reason}</span>` : quickButton('map-move', mapDestination, '移動到這裡', true)}</div>`;
+      ${reason ? `<span class="small">${reason}</span>` : quickButton('map-move', mapDestination, '移動到這裡', true)}</div>${mapItemsHtml(mapDestination)}`;
   }
 
   function mapView() {
@@ -640,7 +667,7 @@
     if (!S) return `<div class="wrap"><h1 class="ttl">會場簡易地圖</h1>${nav()}<div class="page">${mapDestinationDetails()}${h}</div></div>`;
     const sch = S.sched.map((w, k) => !restoring && k >= S.wave ? `${B.clock(S, B.waveTime(S, k)).slice(0, 5)}：${w.map(i => D.AREAS[i].n).join(' ')}` : '').filter(Boolean).join('<br>');
     return `<div class="wrap"><h1 class="ttl">會場簡易地圖</h1>${nav()}${localForbiddenWarning()}<div class="page">以下為本島全圖。<span class="r">紅色 ✕</span> 為現行禁區，<span class="upcoming-forbidden">紅色 ⚠</span> 為即將生效的禁區，綠框是你的位置。${S.radar ? '<br><span class="b">藍字為最近一次雷達掃描的人數（10 分鐘內有效）。</span>' : ''}
-      ${mapDestinationDetails()}${h}<b>現在的禁止區域：</b>${S.forb.map(i => D.AREAS[i].n).join(' ') || '無'}<br><b>${restoring ? '即將恢復的禁區' : '下一波禁止區域'}：</b>${upcomingAreaList(nx)}<br><b>今後的禁止區域：</b><br>${sch || '無'}
+      ${mapDestinationDetails()}${h}<div id="map-hover" class="map-hover">${mapHoverHint()}</div><b>現在的禁止區域：</b>${S.forb.map(i => D.AREAS[i].n).join(' ') || '無'}<br><b>${restoring ? '即將恢復的禁區' : '下一波禁止區域'}：</b>${upcomingAreaList(nx)}<br><b>今後的禁止區域：</b><br>${sch || '無'}
       ${B.hackActive(S) ? '<div class="warn">系統被駭入中：所有禁區暫時解除。時間結束後會恢復。</div>' : ''}</div></div>`;
   }
   function survivorsView() {
@@ -656,7 +683,7 @@
       ['操作與提示', '一鍵探索、攻擊、拾取、食用與換裝。背包可拖曳排序、堆疊和裝彈。地圖可直接移動，禁區與再戰有倒數，休息達回復上限時自動切回 1×。'],
       ['道具與合成', '浮動提示顯示效果、天氣修正與配方，合成可預填材料。新增或補完死亡筆記、清屍通緝令、軍用雷達、食神料理、釘棍棒、磨刀石及天使、天兵的氣息。'],
       ['探索與補給', '探索找到新物品或觸發事件可獲得經驗。玩家開局資金調為 5000 元，福利社販售毒物判定指南和攜行用腰包，診療所及消防局可探索到解毒劑。'],
-      ['驗毒與換裝', '烹飪社、茶道社或佩戴指南可查看逐格驗毒結果。有毒道具合併後會影響整疊。探索和搜屍均可直接裝備，防禦較高的防具會醒目標示。'],
+      ['驗毒與換裝', '烹飪社、茶道社或佩戴指南可查看逐格驗毒結果。所有食物都會檢查，少數特殊物品無法驗。有毒道具合併後會影響整疊。探索和搜屍均可直接裝備，防禦較高的防具會醒目標示。'],
       ['駭入與結局', '駭入面板顯示材料、電量及成功率，資訊社同學會主動準備，政府方撤離後留下裝備。一般優勝依本局戰況變化，「進行狀況」的老師台詞也會隨局勢改變。']
     ];
     const L = [
@@ -771,11 +798,11 @@
     return `<div class="wrap"><h1 class="ttl">說明書</h1>${nav()}<div class="page">
       <p>這是一個人玩的大逃殺。班上 42 人（你＋41 名電腦同學）被丟到孤島上，只有最後活著的一個人能離開。可在「指令」區直接探索或回復，也可在所持品表直接裝備或食用。</p>
       <h2>結局（CSIEBR 三種）</h2><b>一般優勝</b>：時限內成為島上唯一的生存者。<br><b>駭客勝利</b>：用行動PC 駭入成功後，在駭入失效前和志同道合的同學一起打倒板持金發——執行 BR 法的大人們倒下，所有存活者一起逃出，成為原作小說裡流亡的反動份子。七原秋也等原作同學若仍存活，會響應駭入廣播，向分校集結並攻擊政府方。在分校遇到監察員或板持金發時，進入一對一決鬥，島上時間暫停。在場響應的同學與隊友提供聲援，每人提高傷害 4%、降低對手命中 3 個百分點，最多計 5 人。你和政府方交戰時，同一區的隊友和想反抗的同學也可能衝上來幫忙，有人會趁亂背刺。<br><b>無人生還（流局）</b>：時限內沒有人達成條件（例如大家都下不了手），全島變成禁區，沒有生還者。
-      <h2>時間</h2>遊戲時鐘預設跟現實一樣走（1x），可以切成 5x／20x／60x，也可以暫停。勾選「離開時暫停」的話，切走頁面或重新整理都會自動暫停；取消勾選就會像原版一樣，你不在的時候世界照樣運轉。
+      <h2>時間</h2>遊戲時鐘預設比現實快 4 倍（1x 時現實 1 秒＝遊戲 4 秒），可以再切成 5x／20x／60x，也可以暫停。勾選「離開時暫停」的話，切走頁面或重新整理都會自動暫停；取消勾選就會像原版一樣，你不在的時候世界照樣運轉。
       <h2>指令</h2><b>移動</b>：到別的區域，耗 8～12 耐力（BR1.19）。<b>原地探索</b>：耗 15～19 耐力。探索（BR1.19 SEARCH2）：六成機會找人——逐一判定能不能發現對方（看你的基本方針、天氣、地區和對方的應戰方針），也可能發現屍體（三成機會可搜身）；沒找到人時可能撿到物品或察覺「什麼人潛藏著」。另外四成是撿物品或遇到地區事件：住宅街的烏鴉、山岳地帶的落石、森林地帶的野狗、源二郎池滑落池中。移動到新區域也會做一次找人判定。原地探索找到新物品或遇到事件時，獲得 1 點經驗。<br>
-      <b>物品</b>：基本 5 格，裝備攜行用腰包後可用 9 格。在所持品表按「裝備」或「換裝」來更換武器或防具，按「食用」吃掉一份食物。拖曳物品名稱旁的 ⠿ 可移動、交換或堆疊。將子彈拖到槍械可裝彈。可從指令區合成或丟棄物品。<br>
-      <b>回復</b>：治療回體力（約 4 分鐘回 40），睡眠回耐力（約 3～4 分鐘睡滿），靜養兩者都回（只有診療所可以）。<span class="r">不到 1 分鐘就返回是沒有效果的</span>，快速遊玩模式啟用時，耐力消耗減半（奇數向上取整），睡眠與靜養的耐力回復加倍。休息中會即時顯示可回復量，結束休息時入帳。睡覺時非常容易被偷襲。受傷後會出現「應急治傷」（50 耐力）。<br>
-      <b>特殊</b>：行動方針、隊伍、個人資料；在分校和廢校可以進福利社（錢只能靠殺人拿；部分商品要第 N 次禁區後才上架）。烹飪社、茶道社及佩戴毒物判定指南的玩家可以檢查毒物（耗耐力 30）。檢查後可點所持品名稱旁的 ⓘ 看該格結論；體耐雙回復食物不在檢查範圍。烹飪社、茶道社的下毒傷害為兩倍。身上有行動PC 就能駭入（資訊社成功率最高）。
+      <b>物品</b>：基本 6 格，裝備攜行用腰包後可用 10 格。在所持品表按「裝備」或「換裝」來更換武器或防具，按「食用」吃掉一份食物。拖曳物品名稱旁的 ⠿ 可移動、交換或堆疊。將子彈拖到槍械可裝彈。可從指令區合成或丟棄物品。<br>
+      <b>回復</b>：不用做什麼，體力與耐力也會隨遊戲時間慢慢恢復（耐力每遊戲分鐘約 7.5、體力約 0.75；中毒時體力不自然恢復）。休息時更快：睡眠約每遊戲分鐘 22 耐力（約 13 遊戲分鐘睡滿），治療約每遊戲分鐘 4.5 體力，靜養兩者都回（只有診療所可以）。腹部負傷恢復減半，專心治療加倍。<span class="r">不到 4 遊戲分鐘就返回是沒有效果的</span>，快速遊玩模式啟用時，耐力消耗減半（奇數向上取整）。休息中會即時顯示可回復量，結束休息時入帳。睡覺時非常容易被偷襲。受傷後會出現「應急治傷」（50 耐力）。<br>
+      <b>特殊</b>：行動方針、隊伍、個人資料；在分校和廢校可以進福利社（錢只能靠殺人拿；部分商品要第 N 次禁區後才上架）。福利社賣的食物一般沒有毒。烹飪社、茶道社及佩戴毒物判定指南的玩家可以檢查毒物（耗耐力 30）。檢查後可點所持品名稱旁的 ⓘ 看該格結論。所有食物（含體耐雙回）都可以檢查；有些特殊物品無法驗。烹飪社、茶道社的下毒傷害為兩倍。身上有行動PC 就能駭入（資訊社成功率最高）。
       <h2>耐力</h2>耐力不夠就不能移動、探索，連攻擊都需要耐力。耐力是一切的本錢——吃得越多、睡得越安穩，能打的架就越多。
       <h2>戰鬥</h2>發現對方後，依先制判定（基本方針＋天氣）決定是你先出手，還是被對方偷襲。被攻擊的一方有一半機率反擊（專心治療、逃跑狀態不反擊），但<b>武器距離</b>要對得上：近戰（毆、劍、沒子彈的槍）是近距離、投擲和有子彈的槍是中距離、爆裂物是遠距離；距離不同就「不能反擊」。打倒對方可以拿走他的資金，也可以逐件拿取戰利品，拿夠了按「離開」。<br>
       武器分 <b>毆、槍、劍、投、爆</b> 五系（原版），每系熟練度分開計算。每次攻擊（不論命中）該系熟練 +1；熟練每 20 點傷害倍率提高一級（0.9→1.15）。本版有隱藏幸運值。暴擊必定造成隨機部位負傷。命中暴擊會提高傷害、加倍磨損防具，並公布在進行狀況。未命中也可能擦中。高傷害暴擊若致命，物品會散落在當地。<br>
@@ -785,16 +812,16 @@
       <b>耐久</b>：近戰武器每打中一次耐久 -1；防具每被打中一次，身上每件防具耐久 -1；歸零就壞掉。<br>
       <b>槍</b>：要先裝彈（裝備槍後使用子彈），每射一發耗 1 發。有子彈時是<b>遠距離攻擊</b>——對方手上沒有裝彈的槍（或十字弓）就無法反擊。沒子彈時槍只能當鈍器（毆）用。投系必中但威力小、用一個少一個。爆系無視防禦、保證傷害、數量少。斬系最容易造成受傷也最容易壞。
       <h2>防具</h2>防具加防禦（效＝防禦、耐＝耐久）。頭、腕、足的防具還能擋下該部位的受傷。
-      <h2>受傷與毒</h2>頭：命中下降／腕：攻擊下降／腹：回復變慢／足：移動探索更耗耐力。受傷不會自己好。<br>中毒時每次移動、探索都會掉體力，可用解毒劑或大天使的氣息解除中毒。有些東西天生帶毒（廢校的冰沙帶毒率很高，大桃沙牛奶、生命之水、部分野菇…），也有人會故意下毒，把食物丟在地上或帶在身上，等你撿或搜屍時吃到。特製的諧音食物（碧椰綠杏凍、菇島燉飯、柚聖冰茶）很補，但偶爾也會有毒。
+      <h2>受傷與毒</h2>頭：命中下降／腕：攻擊下降／腹：回復變慢／足：移動探索更耗耐力。受傷不會自己好。<br>中毒時每次移動、探索都會掉體力，可用解毒劑或大天使的氣息解除中毒。有些東西天生帶毒（廢校的冰沙帶毒率很高，部分野菇也一樣…），也有人會故意下毒，把食物丟在地上或帶在身上，等你撿或搜屍時吃到。特製的諧音食物（碧椰綠杏凍、菇島燉飯、柚聖冰茶）很補，但偶爾也會有毒。
       <h2>池塘</h2>清水池、源二郎池可以在岸邊挖到挫冰、水、圓形罐頭，但大約五分之一有毒。
       <h2>方針</h2><b>基本方針</b>（主動時，BR1.19 TACTGET）：通常／攻擊重視（攻×1.4、防×0.6）／防禦重視（攻×0.6、防×1.4、先制 −2）／隱密行動（攻防×0.6、發見 −2、先制 +4）／探索行動（攻防×0.8、發見 +4、先制 +4）。<br>
       <b>應戰方針</b>（被攻擊時，BR1.19 TACTGET2）：通常／攻擊重視（攻×1.4、防×0.6）／防禦重視（攻×0.6、防×1.4、較易被發現）／隱密行動（攻×0.6、防×0.4、不易被發現）／專心治療（回復兩倍、防×0.6、不反擊）／逃跑狀態（防×0.8、不反擊，所在地變禁區時自動逃走）。<span class="r">隱密應戰被偷襲時非常脆弱。</span>
-      <h2>禁區</h2>20:30 起每 30 分鐘增加禁區（第一波含分校）。公告那一刻還在禁區裡的人頸環爆炸。23:00 全島成為禁區，還有兩人以上活著就全滅。
+      <h2>禁區</h2>22:00 起每 2 小時增加禁區（22:00、00:00、02:00、04:00、06:00，第一波含分校）。公告那一刻還在禁區裡的人頸環爆炸。隔天 08:00 全島成為禁區，還有兩人以上活著就全滅。
       <h2>天氣與地區</h2>天氣在每次禁區公告時改變（BR1.19 的 10 種天氣：快晴、晴、變陰、雨、豪雨、台風、雷雨、雪、霧、濃霧），影響攻擊、防禦、發見與先制。地區修正依共筆玩家推估（攻、防、被探率；沒有共筆資料的地區用 BR1.19 地區碼）：北方海角攻↑防↓（被打最痛）、南方海角攻↑且容易被發現、北村住宅街／郵局／燈塔防↑、隧道攻↑、森林地帶攻↑防↓；神社、燈塔、寺院、源二郎池較不容易被發現。
       <h2>社團</h2>${D.CLUBS.map(c => `<b>${c.n}</b>：${c.note}`).join('<br>')}
       <h2>合成</h2>${D.RECIPES.map(r => `${r[0].join(' ＋ ')} → ${r[1]}`).join('<br>')}
-      <h2>駭入結局</h2>行動電話＋PowerBook 合成「行動PC」，用「電池」或「雷達用電池」充電（每顆 +5 格）。每次按下去馬上判定、耗 1 格電。原站共筆：資訊社約 1/4 成功，其他社團約 1/9，<span class="r">整點（XX:00）一定失敗</span>。原版的風險也在：約 5% 機率機材損壞，其中一成頸環當場爆炸（政府的處刑）。PowerBook、行動電話有人在轉學時就分配到，不然就四處找；第二次禁區後福利社也有賣（各 2000 元，電池 1000 元）。<br>
-      成功後所有禁區解除，<span class="r">維持距下一個整點剩餘時間的兩倍</span>。時限一到，禁區立刻全部恢復，還待在裡面的人頸環爆炸。政府方依 BR1.19 名單出現：板持金發＋監察員 4 名守在分校，兵士 15 名分散在其他地區；裝備照原站共筆（板持金發：氫粒子水槍、青山西裝…；監察員：A式突擊步槍、高級軍服…；兵士：B式突擊步槍、軍服）。能力值與裝備效果依難度縮放。他們不會主動找人，但被發現時會應戰或先開槍。老師、監察員、兵士的防具耐久依序為 25、15、10，每次命中都會磨損。板持金發偶爾會「燃燒生命」，體力減半，簡單與普通難度的該擊攻擊力倍率為 2，困難為 4。在駭入失效前打倒板持金發，所有存活者一起逃出（駭客勝利）；同一區的隊友和反抗派同學會幫你打，攪局派可能背刺你。有些同學會去幫忙，也有人會趁亂背刺正在跟士兵戰鬥的人。
+      <h2>駭入結局</h2>行動電話＋PowerBook 合成「行動PC」，用「電池」或「雷達用電池」充電（每顆 +5 格）。每次按下去馬上判定、耗 1 格電。原站共筆：資訊社約 1/4 成功，其他社團約 1/9，<span class="r">每個整點的前 4 分鐘（XX:00–XX:03）一定失敗</span>。原版的風險也在：約 5% 機率機材損壞，其中一成頸環當場爆炸（政府的處刑）。PowerBook、行動電話有人在轉學時就分配到，不然就四處找；第二次禁區後福利社也有賣（各 2000 元，電池 1000 元）。<br>
+      成功後所有禁區解除，<span class="r">維持距下一個 4 小時節點（00:00／04:00／08:00）剩餘時間的兩倍，最長 8 小時</span>。時限一到，禁區立刻全部恢復，還待在裡面的人頸環爆炸。政府方依 BR1.19 名單出現：板持金發＋監察員 4 名守在分校，兵士 15 名分散在其他地區；裝備照原站共筆（板持金發：氫粒子水槍、青山西裝…；監察員：A式突擊步槍、高級軍服…；兵士：B式突擊步槍、軍服）。能力值與裝備效果依難度縮放。他們不會主動找人，但被發現時會應戰或先開槍。老師、監察員、兵士的防具耐久依序為 25、15、10，每次命中都會磨損。板持金發偶爾會「燃燒生命」，體力減半，簡單與普通難度的該擊攻擊力倍率為 2，困難為 4。在駭入失效前打倒板持金發，所有存活者一起逃出（駭客勝利）；同一區的隊友和反抗派同學會幫你打，攪局派可能背刺你。有些同學會去幫忙，也有人會趁亂背刺正在跟士兵戰鬥的人。
       <h2>贏的訣竅</h2>原版的老手都知道：滾雪球。守在人會經過的地方偷襲新手、搶他們的麵包和水；或是在池塘一直挖罐頭補耐力。耐力越多→能打越多架→熟練度和等級越高→越容易一擊斃命→搶到更多東西。
       <h2>製作群與來源</h2>${sourceCredits()}</div></div>`;
   }
@@ -1010,6 +1037,8 @@
       if (pd?.type !== 'loot' && pd?.type !== 'corpse') return;
       if (value.startsWith('eat:')) {
         C.eatLoot(S, value.slice(4));
+      } else if (value === 'check') {
+        C.checkLootPoison(S);
       } else if (value.startsWith('equip:')) {
         const src = value.slice(6);
         const incoming = B.lootOptions(S.st[pd.eid]).find(o => o.src === src);
@@ -1398,6 +1427,17 @@
     else hideGearNote();
   }
 
+  // 地圖：滑鼠移到地區就在地圖下方的固定區塊預覽探索品（觸控沒有 hover，改走「點選地區」→ 上方資訊列，再按「移動到這裡」才會移動）
+  document.addEventListener('pointerover', ev => {
+    if (ev.pointerType !== 'mouse' || view !== 'map' || !canMapInfo()) return;
+    const t = ev.target.closest('.map-target'), box = $('#map-hover');
+    if (t && box) box.innerHTML = mapItemsHtml(Number(t.dataset.value));
+  });
+  document.addEventListener('pointerout', ev => {
+    if (ev.pointerType !== 'mouse' || view !== 'map') return;
+    const t = ev.target.closest('.map-target'), box = $('#map-hover');
+    if (t && box && !t.contains(ev.relatedTarget)) box.innerHTML = mapHoverHint();
+  });
   document.addEventListener('pointerover', ev => {
     if (ev.pointerType !== 'mouse' || gearPinned) return;
     const button = ev.target.closest('[data-gear-key]');
@@ -1427,7 +1467,7 @@
     const p = P();
     if (!p.rest) return;
     const gain = B.restGain(S, p);
-    const wait = Math.ceil((B.MINREST - gain.el) * 60);
+    const wait = Math.ceil((B.MINREST - gain.el) * 60 * B.CLOCK_K);
     const recovered = [];
     if (p.rest.type !== '睡眠') recovered.push(`體力 ${p.hp + gain.hp}/${p.mhp}（+${gain.hp}）`);
     if (p.rest.type !== '治療') recovered.push(`耐力 ${p.sta + gain.sta}/${p.msta}（+${gain.sta}）`);
@@ -1460,9 +1500,9 @@
       const fastTime = $('[data-fast-time]');
       if (fast && fastTime) fastTime.textContent = mmss((S.fastPlay.until - S.gt) / S.speed);
       const p = P();
-      document.querySelectorAll('[data-elapsed]').forEach(e => { if (p.rest) e.textContent = mmss(S.gt - p.rest.since); });
+      document.querySelectorAll('[data-elapsed]').forEach(e => { if (p.rest) e.textContent = mmss((S.gt - p.rest.since) * B.CLOCK_K); });
       document.querySelectorAll('[data-hack]').forEach(e => { if (S.hack) e.textContent = mmss((S.hack.until - S.gt) / S.speed); });
-      const atHour = B.clock(S).slice(3, 5) === '00';
+      const atHour = B.hourWindow(S);
       document.querySelectorAll('[data-hack-hour]').forEach(e => { e.hidden = !atHour; });
       document.querySelectorAll('[data-local-forbidden]').forEach(e => {
         const text = mmss((upcomingForbidden().time - S.gt) / S.speed);
