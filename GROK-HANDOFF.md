@@ -126,6 +126,14 @@
 
 - [x] **快速遊玩模式**。取代舊活動名稱。保留每次啟用 60 遊戲分鐘及可手動開關，對玩家與電腦同學的耐力消耗減半（奇數向上取整），休息重疊期間的耐力回復加倍，體力回復與一分鐘門檻沿用原規則。舊存檔仍在活動時延續剩餘時間。已驗證行動消耗、回復、模式切換與到期。
 
+### t573u（2026-12-10，已上傳 GitHub 並由 Workers Builds 自動部署）：Joy 第二批填空導入（空白＝暫定稿定稿）
+- 導入 `劇情填空_待處理_2026-12-10.xlsx`（已移到 `填空備份\2026-12-10b-imported\`，沒有新的待處理檔）。空白的格子一律以暫定稿為定稿，`data.js` 內所有 `// TODO Joy 改寫` 標記已移除（共 39 個，`rg "TODO Joy" data.js` 只剩一行說明）。
+- A：`endings.coup` 第 2 行「監管者」→「監察員」；`endings.lightwin` 第 15、18 行「金發老師」→「監督」；`light.start`「將你夜神月名字」→「將夜神月名字」；`item.marble.desc` 採她 B 分頁的「小孩子的玩具彈珠……」；`light.fake.again` 只放第一段（括號裡的說明是給程式的備註，不進遊戲：夜神月很聰明不會真的寫第二次、別人不知道這是殺人方式所以不反擊，目前就是這個行為）；`light.refuse.reuse` 她寫「備用口上」→ 保留、沒有觸發；darklight 標題／英文沿用。
+- B：`direct.shiki.use`「{NAME}用{WEAPON}砍向{TARGET}的死線。」、`direct.ryougi.use`「…刺向{TARGET}的死點。」；硬編碼：直死耐力不足「…只好默默離開。」（現在先顯示 `direct.tired`，再顯示這句）、弓壞掉訊息「{武器名} 壞掉了！」（後面接 `bow.break.2`）、攻擊動詞不變。
+- C（新 key 並接上程式）：`direct.shiki.meet`（志貴發現對手）、`direct.shiki.after`（志貴直死之後）、`direct.tired`、`bow.club.start`（弓道社開局兩行）、`bow.swing.empty`／`.sling`（彈弓）／`.bow`（其他弓）（沒彈藥揮擊時）、`bow.break.2`。
+- D：9 個有填的 key 已導入（`alarm.end.news`、`dn.line.aggressive/rebel/cautious/looter/hider/camper/poisoner/default`）；機械式校對「無訪」→「無妨」。其餘 26 個空白照暫定稿。
+- 單元測試 569 項全過。部署方式：Cloudflare Workers Builds 追 GitHub main 自動部署（`npx wrangler deploy`），push 即部署。
+
 ### t572u（2026-12-10，已上傳 GitHub）：Joy 2026-12-10 填空導入／說明書全面校對／SOLO 2.0
 - **Joy 決定**：BOW_ATT 維持 0.5、彈弓維持低（一次練兩系又 100% 命中）；倒數一律 6 小時（STORY 沒有「兩個小時」的倒數說法，`CODE_ALARM_MIN*4 === 360`）；舊頭像維持原樣（不做灰階）。
 - **劇情填空導入**（`劇情填空_待處理_2026-12-09.xlsx` → 已移到 `填空備份\2026-12-10-imported\`）：總統傳聞 `pres.rumor.hider` 與總統已死局專用 `pres.rumor.dead.1..3`；`light.unknown/start/fake` 與新 key `light.react.kill.1..3`、`light.fake.again`、`light.refuse.reuse`（尚無觸發）；`fake.use.reveal` 內嵌廣播改 `{BROADCAST}`；`coup.joke.note/sick`、`lightwin.praise.kill/nokill`（結局 `{COUP_JOKE}`、`{LIGHT_PRAISE}`）；`direct.ryougi.meet/after`；`item.arrow.desc`、`item.marble.desc`；新結局 `darklight`（夜神月走黑暗結局時用，`endView` 依 `p.light` 切換）。機械式校對：「…」→「……」、「（不引發反擊…）」說明移除、句尾補「。」。尚未決定的項目在 `劇情填空_待處理_2026-12-10.xlsx`（A 9、B 9、C 6、D 35 列）。

@@ -917,7 +917,7 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
   s.dnPresidentBy = (s.pi + 1) % s.st.length; ok(B.coupCause(s) === S['coup.cause.sick'], '總統是別人寫死的 → 用病逝版本');
   s.dnSpecial = null; s.dnPresidentBy = undefined; ok(B.coupCause(s) === S['coup.cause.sick'], '開局抽中病逝 → 「是因為總統身體不好，死掉之後就被政變了嗎？」');
   const q = fresh({ seed: 12 }); quiet(q); const qp = B.P(q); B._useDeathNote(q, qp, 4); ok(q.dnPresidentBy === q.pi && B.coupCause(q) === S['coup.cause.note'], '實際使用死筆事件 4 會記下是誰寫的');
-  ok(S['light.write.badge'].includes('{CLOTH}') && S['direct.shiki.line'] === '{TARGET}被17分割了' && S['direct.ryougi.line'] === '{TARGET}被刺中死點，存在被抹除了' && S['direct.btn'] === '直死之眼' && S['direct.shiki.use'].includes('砍向{TARGET}，劈向死線') && S['direct.ryougi.use'].includes('刺向{TARGET}，刺向死點') && !S['direct.shiki.btn'] && !S['direct.ryougi.btn'], '名牌句／直死之眼按鈕、砍／刺紀錄句與擊殺句都是 STORY key（文字依 Joy 指定）');
+  ok(S['light.write.badge'].includes('{CLOTH}') && S['direct.shiki.line'] === '{TARGET}被17分割了' && S['direct.ryougi.line'] === '{TARGET}被刺中死點，存在被抹除了' && S['direct.btn'] === '直死之眼' && S['direct.shiki.use'].includes('砍向{TARGET}的死線') && S['direct.ryougi.use'].includes('刺向{TARGET}的死點') && !S['direct.shiki.btn'] && !S['direct.ryougi.btn'], '名牌句／直死之眼按鈕、砍／刺紀錄句與擊殺句都是 STORY key（文字依 Joy 指定）');
   ok(S['pres.rumor.hider'].includes('\n') && S['fake.use.broadcast'].includes('藏在大東亞共和國裡的蠹蟲蟑螂們'), 'Joy 改過的傳聞（含換行）與廣播已導入'); }
 // ---------- t564u：直死彩蛋角色（志貴／兩儀）與測試角色 ----------
 { const mk = (fam, giv, seed) => { const s = fresh({ seed: seed || 31, fam, giv }); quiet(s); return [s, B.P(s)]; };
@@ -1125,5 +1125,25 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
   ok(!rule.includes('CSIEBR 三種') && ['安全警報', '黑暗結局', '政策改變', '蠅之王', '程式解除碼', '假金發', '總統病逝', '死亡筆記本'].every(k => rule.includes(k)), '說明書結局與特殊事件已更新（不再是三種結局）');
   ok(rule.includes('70／0／10／20') && rule.includes('寫板持金發 10%') && rule.includes('25%'), '死亡筆記本事件機率與總統病逝機率');
   ok(upd.includes('SOLO 2.0') && upd.includes('程式解除碼') && upd.includes('彈弓'), '版本資訊有新的一筆 SOLO 2.0');
+}
+// t573u：Joy 2026-12-10 填空導入
+{ const S3 = B.D.STORY; const dsrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'data.js'), 'utf8');
+  ok(!/\/\/ TODO Joy 改寫/.test(dsrc), 'data.js 沒有任何 TODO Joy 改寫 標記（全部定稿）');
+  ok(S3['alarm.end.news'] === '遊戲結束‧共和國安全警報（流局）' && S3['dn.line.aggressive'].includes('往死筆上寫看看') && S3['dn.line.cautious'].includes('無妨') && !S3['dn.line.cautious'].includes('無訪') && S3['dn.line.hider'].includes('太中二了吧'), 'D 分頁填寫的文字已導入（含「無訪」→「無妨」）');
+  ok(S3['direct.shiki.use'] === '{NAME}用{WEAPON}砍向{TARGET}的死線。' && S3['direct.ryougi.use'] === '{NAME}用{WEAPON}刺向{TARGET}的死點。', 'B 分頁：直死使用句');
+  ok(S3['item.marble.desc'] === '【彈】小孩子的玩具彈珠。除了拿來丟之外，也能裝在彈弓上。' && !S3['light.fake.again'].includes('(這是原作'), 'A 分頁：彈珠說明；light.fake.again 不含備註文字');
+  const E3 = S3.endings; ok(E3.coup.lines[1] === '但這一天，島上一個監察員都不在。' && E3.lightwin.lines[14] === '監督敏銳地察覺眼前學生的異樣。' && E3.lightwin.lines[17].startsWith('監督雙手抓住') && !JSON.stringify(E3.lightwin.lines).includes('金發老師') && !S3['light.start'].includes('將你夜神月'), 'A 分頁：coup 監察員、lightwin 監督、light.start 去掉「你」');
+  { const sd = fresh({ seed: 61, fam: '兩儀', giv: '式' }); quiet(sd); const p = B.P(sd); p.sta = 0; const e = sd.st.find(a => a.alive && !a.npc && a !== p); sd.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.directKill(sd);
+    const ls = sd.pend.lines.map(l => l.x); ok(e.alive && ls[0] === S3['direct.tired'] && ls[1] === '耐力不足，舉不起武器……只好默默離開。', '直死耐力不足：先 direct.tired，再「默默離開」'); }
+  { const sd = fresh({ seed: 62, fam: '七夜', giv: '志貴' }); quiet(sd); const p = B.P(sd); p.sta = 300; const e = sd.st.find(a => a.alive && !a.npc && a !== p); sd.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.directKill(sd);
+    ok(!e.alive && sd.log.some(l => l.x === S3['direct.shiki.after']) && !sd.log.some(l => l.x === S3['direct.ryougi.after']), '志貴直死之後多一句 direct.shiki.after（不是兩儀那句）');
+    let met = false; for (let sd2 = 900; sd2 < 980 && !met; sd2++) { const q = fresh({ seed: sd2, fam: '七夜', giv: '志貴' }); quiet(q); const pp = B.P(q); const g = q.st.find(a => a.alive && !a.npc && a !== pp); g.area = pp.area; q.pend = null; B._encounter(q, pp, g, false); if (q.pend && q.pend.type === 'enc') met = q.pend.lines.some(l => l.x === S3['direct.shiki.meet']); }
+    ok(met, '志貴發現對手時，開場多一句 direct.shiki.meet'); }
+  { let seen = 0; for (let sd = 70; sd < 110 && !seen; sd++) { const q = fresh({ seed: sd, fam: '甲', giv: '乙', club: '弓道社' }); if (B.P(q).club === '弓道社' && S3['bow.club.start'].split('\n').every(ln => q.log.some(l => l.x === ln))) seen = 1; }
+    ok(seen, '弓道社開局紀錄有 bow.club.start（兩行）'); }
+  { const q = fresh({ seed: 63, fam: '甲', giv: '乙' }); quiet(q); const p = B.P(q); const e = q.st.find(a => a.alive && !a.npc && a !== p); e.area = p.area; e.hp = 9999; e.mhp = 9999; p.w = B._mkItem('彈弓'); p.w.d = 0;
+    q.pend = { type: 'enc', eid: e.id, lines: [] }; B._fight(q, p, e, {}); const txt = JSON.stringify(q.log) + JSON.stringify(q.pend || {});
+    ok(txt.includes(S3['bow.swing.empty.sling']) && S3['bow.swing.empty.bow'].includes('奇怪的棍子') && S3['bow.break.2'].includes('斷成兩截'), '沒彈藥的彈弓揮擊顯示 bow.swing.empty.sling；其他弓／斷掉句存在'); }
+  { const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'engine.js'), 'utf8'); ok(!src.includes('斷掉了！`') && src.includes('壞掉了！${story(\'bow.break.2\')}'), '弓壞掉訊息改為「{武器名} 壞掉了！」＋bow.break.2'); }
 }
 console.log(fails ? `${fails} FAILED` : 'ALL UNIT CHECKS PASSED'); process.exit(fails ? 1 : 0);

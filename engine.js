@@ -253,6 +253,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     plog(s, '你在分校的教室裡醒來。走廊上傳來同學們一個一個離開的腳步聲。', 'y');
     plog(s, '出發前可到「特殊 → 福利社」使用開局資金。分校和廢校都有福利社，變成禁區後會停止營業。', 'g');
     if (player.light) plog(s, story('light.start'), 'y');
+    if (player.club === '弓道社') for (const ln of story('bow.club.start').split('\n')) plog(s, ln, 'y'); // 弓道社開場口上（t573u）
     plog(s, '那麼，要做什麼呢？');
     return s;
   }
@@ -584,12 +585,13 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     if (kind === '弓') { A.prof['投'] += 1; A.prof['槍'] += 1; } else A.prof[kind] += 1; // WEPTREAD：每次攻擊（不論命中）熟練 +1；弓系投、槍各 +1
     const wk = profMult(profOf(A, kind));
     // 消耗：槍每射一發耗 1 發；投／爆每次用掉 1 個；近戰武器每「命中」一次耐久 -1（Joy 指定），歸零就壞
-    const w = A.w; let broke = null;
+    const w = A.w; let broke = null; const broke0 = false;
     if (w) {
       if (w.k === 'WT' || w.k === 'WE') { w.d--; if (w.d <= 0) { broke = `${w.n} 用完了。`; A.w = null; } }
-      else if (isGun(w)) { if (w.d > 0) w.d--; else if (isBow(w) && R() < BOW_BREAK) { broke = `${w.n} 斷掉了！`; A.w = null; } } // 沒彈藥的弓當鈍器揮：75% 壞掉
+      else if (isGun(w)) { if (w.d > 0) w.d--; else if (isBow(w) && R() < BOW_BREAK) { broke = `${w.n} 壞掉了！${story('bow.break.2')}`; A.w = null; } } // 沒彈藥的弓當鈍器揮：75% 壞掉
       else if (ok && (w.d < 99 || w.finiteDurability)) { w.d--; if (w.d <= 0) { broke = `${w.n} 壞掉了！`; A.w = null; } }
     }
+    if (A.isP && w && isBow(w) && w.d <= 0 && !broke0) lines.push({ x: story(w.n === '彈弓' ? 'bow.swing.empty.sling' : D.ITEMS[w.n] ? 'bow.swing.empty.bow' : 'bow.swing.empty'), c: 'y' }); // 沒彈藥的弓：彈弓／其他弓各一句（t573u）
     lines.push({ x: `用 ${wn} ${VERB[kind]} ${B.name}！` });
     if (!ok) {
       lines.push({ x: counter ? '可是，千鈞一髮之際避開了！' : '可是，被避開了！' });
@@ -949,6 +951,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
         s.pend = { type: 'enc', eid: b.id, lines: [{ x: `[${clock(s)}] ${full(b)}`, c: 'hd' }, { x: `${a.name} 四處張望……` }, { x: `${b.name} 好像沒注意到你……`, c: 'y' }, { x: '那麼，要做什麼呢……' }] };
         if (a.light) s.pend.lines.splice(3, 0, { x: story('light.encounter', { TARGET: b.name, CLOTH: clothOf(b) }), c: 'y' });
         else if (a.direct === 'ryougi') s.pend.lines.splice(3, 0, { x: story('direct.ryougi.meet'), c: 'y' });
+        else if (a.direct === 'shiki') s.pend.lines.splice(3, 0, { x: story('direct.shiki.meet'), c: 'y' });
         group(s); plog(s, `發現了 ${b.name}！`, 'y');
       } else if (b.isP && mates(s, a, b)) {
         group(s); plog(s, `隊友 ${a.name} 過來打了招呼。`, 'g');
@@ -1246,7 +1249,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     if (!e.alive || e.area !== p.area) return res('對方已經不在這裡了……');
     if (type === 'light' && e.fakeJinfa) { e.lightFakeTries = (e.lightFakeTries || 0) + 1; return res(story(e.lightFakeTries > 1 ? 'light.fake.again' : 'light.fake', { TARGET: e.name })); } // 假金發：筆記無效，沒有消耗
     const cost = staminaCost(s, COST.explore, p); // 攻擊本作不耗耐力，比照一次探索（20）
-    if (p.sta < cost) return res(type === 'light' ? story('light.tired') : '耐力不足，舉不起武器……只好悄悄離開。', 'r');
+    if (p.sta < cost) { if (type === 'light') return res(story('light.tired'), 'r'); s.pend = { type: 'res', eid: e.id, lines: [{ x: story('direct.tired'), c: 'y' }, { x: '耐力不足，舉不起武器……只好默默離開。', c: 'r' }] }; return; }
     p.sta -= cost;
     const lines = [];
     if (type === 'light') {
@@ -1257,6 +1260,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       lines.push({ x: story('direct.' + style + '.use', { NAME: p.name, WEAPON: blade, TARGET: e.name }), c: 'y' });
       lines.push({ x: story('direct.' + style + '.line', { TARGET: e.name }), c: 'r' });
       if (style === 'ryougi') lines.push({ x: story('direct.ryougi.after'), c: 'y' });
+      else lines.push({ x: story('direct.shiki.after'), c: 'y' });
     }
     s.pend = null;
     die(s, e, p, type === 'light' ? 'lightnote' : style);
