@@ -6,6 +6,11 @@
 // 顯示時鐘倍率 K=4：內部時間（AI 間隔、休息、駭入時限…）完全不變，只是畫面上的遊戲時鐘走 4 倍快。
 // 內部每 30 分鐘一波 → 顯示每 2 小時一波：20:00 開局、22:00／00:00／02:00／04:00／06:00 公告、08:00 全島封鎖。現實時間不變。
 const CLOCK_K = 4;
+// 程式解除碼：金發死後，顯示時間 6 小時內沒人使用 → 政府安全警報（流局）。顯示 6 小時 ＝ 360 顯示分鐘 ÷ K ＝ 90 內部分鐘；剩最後 1 小時（顯示）時再提醒一次。
+const CODE_NAME = '程式解除碼';
+const CODE_ALARM_DISPLAY_HOURS = 6;
+const CODE_ALARM_MIN = CODE_ALARM_DISPLAY_HOURS * 60 / CLOCK_K;
+const CODE_WARN_MIN = CODE_ALARM_MIN - 60 / CLOCK_K; // 倒數剩最後 1 小時（顯示）＝ 已過 5 小時
 // 恢復（Set B）：速率單位＝每遊戲秒（內部時間；以 msta=300、mhp=100 為基準，依最大值等比）
 const REGEN_STA = 0.5, REGEN_HP = 0.05;   // 被動恢復：隨遊戲時間一直在走，休息中也算
 const REST_STA = 1.5, REST_HP = 0.3;      // 休息中的總速率（含被動）：睡眠耐力、治療體力
@@ -29,6 +34,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     const t = D.ITEMS[name]; if (!t) return null;
     const it = { n: name, k: t.k, e: t.e, d: t.d };
     if (t.mag) it.mag = t.mag;
+    if (t.ammo) it.ammo = t.ammo;
     if (t.start) it.start = 1; // 開局制服／水手服：不能用針線包補
     if (t.poison || (t.pz && R() < t.pz)) it.p = 1; // 天然帶毒（冰沙、大桃沙牛奶、生命之水…）
     return Object.assign(it, extra || {});
@@ -37,7 +43,8 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   const hasPoisonClubBonus = club => club === '烹飪社' || club === '茶道社';
   const poisonTools = new Set(['毒藥', '幽靈的毒藥']);
   const isPoisonTool = it => !!it && poisonTools.has(it.n);
-  const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
+  const LIGHT_NOTE = '𝙳Ǝ⊲⊢𝙷 𝙽𝟎⊢𝙴♾️'; // 夜神月專屬：無限次使用的死亡筆記本（只能寫探索時遇到的對手）
+const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
   const isLethalFood = it => !!it && lethalFoods.has(it.n);
   // 惡作劇／陷阱物：吃的效果不變，但不能當食物來驗毒或下毒
   const uncheckableFoods = new Set(['★生命之水★', '大天兵的氣息', '輕油', '汽油', '肥料']);
@@ -55,12 +62,21 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   const batteryNames = new Set(['電池', '雷達用電池']);
   const isWeapon = it => it && it.k[0] === 'W';
   const isArmor = it => it && it.k[0] === 'D';
-  const wkind = a => (a.w ? (a.w.k === 'WG' && a.w.d <= 0 ? '毆' : D.WKIND[a.w.k]) : '毆'); // 沒子彈的槍＝鈍器
-  const isRanged = a => !!(a.w && a.w.k === 'WG' && a.w.d > 0); // 裝了彈的槍／十字弓＝遠距離
+  // 槍（WG）與弓（WA，t564u）共用裝彈機制：d＝目前裝填數、mag＝上限、ammo＝彈藥名（槍預設子彈；弓是彈珠／箭矢）
+  const isGun = w => !!w && (w.k === 'WG' || w.k === 'WA');
+  const isBow = w => !!w && w.k === 'WA';
+  const isAmmo = it => !!it && (it.n === '子彈' || it.n === '箭矢' || it.n === '彈珠');
+  const ammoOf = w => (w && w.ammo) || '子彈';
+  const wkind = a => (a.w ? (isGun(a.w) && a.w.d <= 0 ? '毆' : isBow(a.w) ? '弓' : D.WKIND[a.w.k]) : '毆'); // 沒子彈的槍／弓＝鈍器
+  const isRanged = a => !!(a.w && isGun(a.w) && a.w.d > 0); // 裝了彈的槍／弓＝遠距離
+  // 弓系熟練度＝投、槍兩系的平均（攻擊時兩系各 +1）；其他系照舊
+  const profOf = (a, kind) => kind === '弓' ? Math.floor((a.prof['投'] + a.prof['槍']) / 2) : a.prof[kind];
+  let BOW_ATT = 0.5;     // 弓系（裝了彈藥）的攻擊力只加「攻」的這個比例（投系是 0.5、槍／近戰是 1）
+  const BOW_BREAK = 0.75; // 沒彈藥的弓當鈍器揮一次，有 75% 機率壞掉
   const wname = a => (a.w ? a.w.n : '空手');
-  const VERB = { 毆: '痛毆', 斬: '砍向', 槍: '射擊', 投: '投向', 爆: '炸向' };
-  const KILLV = { 毆: '毆殺', 斬: '斬殺', 槍: '射殺', 投: '擊殺', 爆: '炸死' };
-  const ATKNAME = { 毆: '毆打', 斬: '斬擊', 槍: '射擊', 投: '投擲', 爆: '引爆' };
+  const VERB = { 毆: '痛毆', 斬: '砍向', 槍: '射擊', 弓: '射向', 投: '投向', 爆: '炸向' };
+  const KILLV = { 毆: '毆殺', 斬: '斬殺', 槍: '射殺', 弓: '射殺', 投: '擊殺', 爆: '炸死' };
+  const ATKNAME = { 毆: '毆打', 斬: '斬擊', 槍: '射擊', 弓: '射箭', 投: '投擲', 爆: '引爆' };
   const BASEEXP = 9, BASE = 20; // BR1.19 br.cgi
   const nextExp = lv => lv * BASEEXP + (lv - 1) * BASEEXP; // attack.cgi LVUPCHK
   // 原站：每班男子／女子各 21 號，人多就分到下一班（2022 首頁「本局限 7 班（共 294 人）」；進行狀況「3年A班 男子3號」）
@@ -86,6 +102,8 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     const h = Math.floor(tot / 3600) % 24, m = Math.floor(tot / 60) % 60, sec = tot % 60;
     return [h, m, sec].map(x => String(x).padStart(2, '0')).join(':');
   }
+  // 結局流程文本：集中在 data.js 的 STORY（XML 填空表的 id 與 key 對應）
+  function story(key, vars) { let x = (D.STORY && D.STORY[key]) || ''; for (const k in (vars || {})) x = x.split('{' + k + '}').join(vars[k]); return x; }
   function hm(s, gt) { const c = clock(s, gt).split(':'); return `${c[0]}時${c[1]}分`; }
   // 整點駭入必敗：每個顯示整點的前 4 分鐘（XX:00–XX:03）。4 個顯示分鐘 ＝ 1 個內部分鐘，現實長度與舊版的「整點那一分鐘」相同
   const HOUR_FAIL_MINUTES = CLOCK_K;
@@ -121,7 +139,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
         const gear = o.gear
           ? o.gear.map(item => typeof item === 'string' ? mkItem(item) : mkItem(item.n, { d: item.d }))
           : [mkItem(R() < D.START_W.length / (D.START_W.length + D.START_X.length) ? pick(D.START_W) : pick(D.START_X))];
-        if (gear.some(item => item && item.k === 'WG')) gear.push(mkItem('子彈'));
+        { const gun0 = gear.find(item => isGun(item)); if (gun0) gear.push(mkItem(ammoOf(gun0))); }
         return [mkItem('麵包'), mkItem('水'), gear[0] || null, gear[1] || null, gear[2] || null, null];
       })(),
       prof: { 毆: 0, 斬: 0, 槍: 0, 投: 0, 爆: 0 }, money: o.isP ? 5000 : ri(200, 1500), club: club.n,
@@ -192,6 +210,19 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       player.hp = player.mhp = player.sta = player.msta = player.money = 65535;
       for (const kind of D.PROF_KEYS) player.prof[kind] = 100;
     }
+    if (!profile && reg.fam === '夜神' && reg.giv === '月') { // 彩蛋：開局自創角色「夜神 月」→ 玩家就是夜神月（轉生特典：無限死亡筆記本）
+      player.light = true;
+      const slot = player.items.findIndex(x => !x);
+      player.items[slot >= 0 ? slot : player.items.length - 1] = mkItem(LIGHT_NOTE);
+    }
+    { // 彩蛋：開局自創「七夜／遠野 志貴」「兩儀 式／織」→ 玩家是直死角色：劍系熟練 100、起始多一把小刀、戰鬥畫面有「直死」即死選項（沒有額外劇情文字）
+      const dc = !profile && DIRECT_CHARS.find(([f, g]) => reg.fam === f && reg.giv === g);
+      if (dc) {
+        player.direct = dc[2]; player.prof['斬'] = 100;
+        const slot = player.items.findIndex(x => !x);
+        player.items[slot >= 0 ? slot : player.items.length - 1] = mkItem(DIRECT_KNIFE);
+      }
+    }
     s.st.push(player);
     if (!reg.touhouCast || profile) {
       const replaced = profile || D.BR_STUDENTS.find(c => c.name === name)
@@ -212,22 +243,29 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     s.st.sort((x, y) => (x.sex === y.sex ? x.no - y.no : x.sex === 'M' ? -1 : 1));
     s.st.forEach((a, i) => { a.id = i; if (a.isP) s.pi = i; });
     // 禁區排程
-    const rest = shuffle(D.AREAS.map((_, i) => i).filter(i => i !== D.SCHOOL));
-    s.sched = [[D.SCHOOL, ...rest.splice(0, 4)], rest.splice(0, 4), rest.splice(0, 4), rest.splice(0, 4), rest.splice(0, 4), rest.splice(0)];
+    const rest = shuffle(D.AREAS.map((_, i) => i).filter(i => i !== D.SCHOOL && i !== D.OLDSCHOOL));
+    // 廢校固定在最後一波（第 6 波）才成為禁區；分校維持第一波
+    s.sched = [[D.SCHOOL, ...rest.splice(0, 4)], rest.splice(0, 4), rest.splice(0, 4), rest.splice(0, 4), rest.splice(0, 4), [...rest.splice(0), D.OLDSCHOOL]];
+    if (R() < PRESIDENT_START_CHANCE) s.presidentDeadStart = true; // 開局 25%：這局總統會在第一次禁區公告時病逝（隱藏；見 presidentFalls）
     for (const a of s.st) news(s, `${full(a)} 轉入本校。`, 'join'); // 原站進行狀況：每個人都有一行「轉入本校」
     news(s, `新一輪大逃殺開始。 【天氣:${D.WEATHERS[s.weather || 0].n}】`, 'sys');
     group(s);
     plog(s, '你在分校的教室裡醒來。走廊上傳來同學們一個一個離開的腳步聲。', 'y');
     plog(s, '出發前可到「特殊 → 福利社」使用開局資金。分校和廢校都有福利社，變成禁區後會停止營業。', 'g');
+    if (player.light) plog(s, story('light.start'), 'y');
     plog(s, '那麼，要做什麼呢？');
     return s;
   }
 
   // ---------- 查詢 ----------
+  // 顯示時間（中文）：二十三時四十二分／二十時整。用在流局結局的 {TIME}
+  const CN_DIGIT = '零一二三四五六七八九';
+  const cnNum = n => n < 10 ? CN_DIGIT[n] : n < 20 ? '十' + (n % 10 ? CN_DIGIT[n % 10] : '') : CN_DIGIT[Math.floor(n / 10)] + '十' + (n % 10 ? CN_DIGIT[n % 10] : '');
+  function clockCn(s, gt) { const [h, m] = clock(s, gt).split(':').map(Number); return cnNum(h) + '時' + (m ? (m < 10 ? '零' : '') + cnNum(m) + '分' : '整'); }
   const alive = s => s.st.filter(a => a.alive && !a.npc);
   const inArea = (s, ar) => s.st.filter(a => a.alive && a.area === ar);
   const mates = (s, a, b) => !!(a.team && b.team && a.team === b.team);
-  const waveTime = (s, k) => (s.hack && !s.hack.done ? Infinity : (k + 1) * WAVE * MIN + (s.shift || 0));
+  const waveTime = (s, k) => (s.noZones || (s.hack && !s.hack.done) ? Infinity : (k + 1) * WAVE * MIN + (s.shift || 0));
   function nextWaveAreas(s) { return s.wave < s.sched.length ? s.sched[s.wave] : []; }
   function safeAreas(s, avoidNext) {
     const nx = nextWaveAreas(s);
@@ -240,10 +278,10 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   // 經典 BR 的熟練倍率：每 20 點一級 0.9 / 0.95 / 1.0 / 1.05 / 1.1 / 1.15
   function profMult(p) { return [0.9, 0.95, 1, 1.05, 1.1][Math.floor(p / 20)] || 1.15; }
   function bareAtk(a) { return 0; } // BR1.19：空手 watt=0
-  function weaponAtk(a, w) { if (!w) return 0; if (w.k === 'WG' && w.d <= 0) return w.e / 10; return w.e; } // 沒子彈的槍：watt/10
-  const attackBase = (a, w) => weaponAtk(a, w) + (w?.k === 'WE' ? 0 : w?.k === 'WT' ? a.att / 2 : a.att);
+  function weaponAtk(a, w) { if (!w) return 0; if (isBow(w) && w.d <= 0) return 0; if (isGun(w) && w.d <= 0) return w.e / 10; return w.e; } // 沒子彈的槍：watt/10；沒彈藥的弓（t571u）：武器攻擊 0＝空手的基礎毆系攻擊（只剩角色本身的攻擊力）
+  const attackBase = (a, w) => weaponAtk(a, w) + (w?.k === 'WE' ? 0 : w?.k === 'WT' ? a.att / 2 : isBow(w) && w.d > 0 ? a.att * BOW_ATT : a.att);
   function power(a) {
-    const kind = wkind(a), p = a.prof[kind];
+    const kind = wkind(a), p = profOf(a, kind);
     return attackBase(a, a.w) * profMult(p);
   }
   function armorSum(a) { let t = 0; for (const k in a.eq) if (a.eq[k]) t += a.eq[k].e; return t; }
@@ -346,9 +384,13 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       if (cause !== 'fight') { k.exp += Math.max(1, Math.floor((v.lv - k.lv) / 5)) + 1; levelCheck(s, k, null); } // 毒死／陷阱：POISONDEAD 同樣給經驗
     }
     if (v.npc) {
-      news(s, `<b>${full(k)}</b> 用 ${wname(k)} 打倒了 <b>${v.name}</b>！`, 'win');
+      if (cause === 'deathnote') news(s, story('dn.jinfa.news', { NAME: v.name }), 'win'); // 死亡筆記本寫下金發的名字：沒有擊殺者
+      else if (cause === 'lightnote') news(s, story('light.write.news', { NAME: v.name }), 'win');
+      else if (cause === 'shiki' || cause === 'ryougi') news(s, story('direct.' + cause + '.line', { TARGET: v.name }), 'win');
+      else news(s, `<b>${full(k)}</b> 用 ${wname(k)} 打倒了 <b>${v.name}</b>！`, 'win');
       if (k && !k.isP && k.alive && !k.npc) aiLoot(s, k, v);
-      if (v.pers === 'teacher') hackVictory(s, k);
+      if (v.fakeJinfa) onFakeDown(s, v, k);
+      else if (v.pers === 'teacher') onTeacherDown(s, v, k);
       return;
     }
     if (cause === 'fight') news(s, `<b>${full(k)}</b> ${KILLV[kind] || '殺死'} <b>${full(v)}</b> 。 ${last}`, 'kill');
@@ -359,6 +401,9 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     else if (cause === 'exec') news(s, `<b>${full(v)}</b> 駭入時機材損壞，頸環爆炸——政府的處刑。 ${last}`, 'forb');
     else if (cause === 'fortune') news(s, `<b>${full(v)}</b> 抽到凶籤，體力耗盡倒下了。 ${last}`, 'kill');
     else if (cause === 'deathnote') news(s, `<b>${full(v)}</b> 因為死亡筆記本而死。 ${last}`, 'kill');
+    else if (cause === 'lightnote') news(s, story('light.write.news', { NAME: v.name }), 'kill');
+    else if (cause === 'shiki' || cause === 'ryougi') news(s, story('direct.' + cause + '.line', { TARGET: v.name }), 'kill');
+    else if (cause === 'dnself') { news(s, story('dn.self.news', { NAME: v.name }), 'kill'); chat(s, '本部', story('dn.self.news', { NAME: v.name })); }
     else if (cause === 'doomFood') news(s, `${v.name} 使用了大天兵的氣息，真是個天兵。`, 'kill');
     else if (cause === 'lethalFood') news(s, `<b>${full(v)}</b> 吃下了致命道具，倒下了。 ${last}`, 'kill');
     else if (cause === 'tired') news(s, `<b>${full(v)}</b> 力氣用盡，倒下了。 ${last}`, 'kill');
@@ -383,12 +428,29 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       }
     }
     if (al.length <= 1 && !s.final) {
+      if (al.length === 1 && al[0].isP && s.teacherDead && !s.codeUsed) { darkEnding(s, al[0]); return; }
+      if (al.length === 1 && s.dnPresident) { voidEnding(s, al[0]); return; }
       s.final = { winner: al.length ? al[0].id : null, t: s.gt, lastStudentDeath: s.lastStudentDeath ?? null };
       if (al.length) { news(s, `<b>${full(al[0])}</b> 是最後的生存者。`, 'win'); news(s, '遊戲結束．以上本遊戲實施本部選手確認', 'win'); } // news.cgi WINEND
       else { news(s, '沒有任何人活下來。', 'sys'); news(s, '遊戲結束‧時限內無人達成條件，無生還者（流局）', 'forb'); }
       if (al.length && al[0].isP) s.over = { type: 'win', t: s.gt };
       else if (!al.length && P(s).deathT >= s.gt - MIN) s.over = { type: 'none', t: s.gt, cause: P(s).cause }; // 玩家和大家一起倒下 → 流局結局
     }
+  }
+
+  // 黑暗結局：真金發已死、程式解除碼沒被使用、主角是唯一存活的學生 → 主角成為下一任「金發」
+  function darkEnding(s, p) {
+    s.final = { winner: p.id, t: s.gt, ending: 'dark', lastStudentDeath: s.lastStudentDeath ?? null };
+    news(s, `<b>${full(p)}</b> 是最後的生存者。`, 'win');
+    news(s, story('dark.news'), 'win');
+    s.over = { type: 'win', t: s.gt, ending: 'dark' };
+  }
+  // 空無一人的空虛結局：死亡筆記本寫過「大東亞共和國總統」，之後照 BR 法殺到只剩最後一人（沒有用政變解除碼結束）
+  function voidEnding(s, w) {
+    s.final = { winner: w.id, t: s.gt, ending: 'void', lastStudentDeath: s.lastStudentDeath ?? null };
+    news(s, `<b>${full(w)}</b> 是最後的生存者。`, 'win');
+    news(s, story('dn.void.news'), 'win');
+    if (w.isP) s.over = { type: 'win', t: s.gt, ending: 'void' };
   }
   // 優勝者履歷（原站 winner.cgi）：每局有勝者就記一筆，電腦同學贏了也記；流局不記
   // 電腦同學的勝利宣言：多半用角色自己的口上（口頭禪／生存之道），偶爾來句梗
@@ -410,8 +472,9 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       else { const hk = s.hack && s.st[s.hack.by]; w = (hk && hk.alive) ? hk : (f.by !== null && f.by !== undefined && s.st[f.by] && s.st[f.by].alive && !s.st[f.by].npc) ? s.st[f.by] : alive[0]; }
     } else { type = 'win'; w = s.st[f.winner]; }
     if (!w) return null;
+    const tag = { dark: '黑暗結局', void: '蠅之王' }[f.ending];
     return { round: s.round, type, mine: !!w.isP, wk: wkind(w), name: w.name, seat: `${seatCls(w)} ${seatNo(w)}`, club: w.club, kills: w.kills, lv: w.lv,
-      time: clock(s, f.t), motto: w.isP ? (w.motto || '') : winnerDecl(s, w) };
+      time: clock(s, f.t), motto: tag ? tag + (w.isP && w.motto ? '：' + w.motto : '') : (w.isP ? (w.motto || '') : winnerDecl(s, w)), ending: f.ending || (w.light ? 'light' : null) };
   }
   function levelCheck(s, a, lines) {
     while (a.exp >= nextExp(a.lv)) {
@@ -465,6 +528,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
         news(s, announcement, 'sys');
         plog(s, announcement + msg, 'g');
       } else if (a.isP) plog(s, `使用了 ${it.n}。${msg}`);
+      if (a.isP && it.n === '蘋果') plog(s, story('apple.eat'), 'm');
     }
     it.d--; if (idx !== null && it.d <= 0) a.items[idx] = null;
     if (a.hp <= 0) die(s, a, it.pb !== undefined ? s.st[it.pb] : null, 'poison');
@@ -480,9 +544,9 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   // ---------- 戰鬥 ----------
   function evasion(s, b, role) { return b.club === '田徑社' ? 0.05 : 0; } // CSIEBR：田徑社 回避 UP（幅度原站未公布，取 5%）
   // BR1.19 attack.cgi WEPTREAT 的受傷率與部位
-  const INJ = { 毆: [15, '頭腕'], 投: [15, '頭腕'], 爆: [15, '頭腕腕足'], 槍: [25, '頭腕腹足'], 斬: [25, '頭腕腹足'] };
+  const INJ = { 毆: [15, '頭腕'], 投: [15, '頭腕'], 爆: [15, '頭腕腕足'], 槍: [25, '頭腕腹足'], 弓: [25, '頭腕腹足'], 斬: [25, '頭腕腹足'] };
   // 距離（lib2 TACTGET weps）：S 近、M 中（槍・投）、L 遠（爆）
-  const reach = a => { const w = a.w; if (!w || (w.k === 'WG' && w.d <= 0)) return 'S'; return w.k === 'WG' || w.k === 'WT' ? 'M' : w.k === 'WE' ? 'L' : 'S'; };
+  const reach = a => { const w = a.w; if (!w || (isGun(w) && w.d <= 0)) return 'S'; return isGun(w) || w.k === 'WT' ? 'M' : w.k === 'WE' ? 'L' : 'S'; };
   const gearLuckByMark = { '☆': 5, '★': 10, '■': 15 };
   function gearLuck(item) {
     if (!isWeapon(item) && !isArmor(item)) return 0;
@@ -495,7 +559,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     return R() * 100 < clamp(savedLuck(a) + bonus, 0, 100);
   }
 
-  const criticalVerbs = { 毆: ['敲', '打'], 斬: ['劈', '斬'], 槍: ['射', '貫'], 投: ['丟', '投'], 爆: ['炸', '爆'] };
+  const criticalVerbs = { 毆: ['敲', '打'], 斬: ['劈', '斬'], 槍: ['射', '貫'], 弓: ['射', '貫'], 投: ['丟', '投'], 爆: ['炸', '爆'] };
   const injuryParts = ['頭', '腕', '腹', '足'];
 
   function criticalInjury(target) {
@@ -510,20 +574,20 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   function strike(s, A, B, roleA, lines, counter, duel) {
     const kind = wkind(A), wn = wname(A);
     lines.push({ x: `${A.name} 的${counter ? '反擊' : '攻擊'}！` });
-    const w0 = A.w, hadAmmo = !!(w0 && w0.k === 'WG' && w0.d > 0);
+    const w0 = A.w, hadAmmo = !!(isGun(w0) && w0.d > 0);
     // 命中（TACTGET）：基礎命中 + int(熟練/20)，頭傷 -20
-    const base = !w0 ? 70 : w0.k === 'WG' ? (hadAmmo ? 50 : 80) : w0.k === 'WS' ? 80 : w0.k === 'WT' ? 70 : w0.k === 'WE' ? 50 : 70;
-    const hit = base + clubHitBonus(A, kind) + Math.floor(A.prof[kind] / BASE) - (A.inj.includes('頭') ? 20 : 0) + (A.club === '田徑社' ? 5 : 0)
+    const base = !w0 ? 70 : isGun(w0) ? (hadAmmo ? 50 : 80) : w0.k === 'WS' ? 80 : w0.k === 'WT' ? 70 : w0.k === 'WE' ? 50 : 70;
+    const hit = base + clubHitBonus(A, kind) + Math.floor(profOf(A, kind) / BASE) - (A.inj.includes('頭') ? 20 : 0) + (A.club === '田徑社' ? 5 : 0)
       - Math.round(evasion(s, B, roleA === 'act' ? 'bat' : 'act') * 100);
     const distraction = duel && A.npc ? duel.support * 3 : 0;
-    const ok = kind === '投' || Math.floor(R() * 100) < hit - distraction;
-    A.prof[kind] += 1; // WEPTREAT：每次攻擊（不論命中）熟練 +1
-    const wk = profMult(A.prof[kind]);
+    const ok = kind === '投' || kind === '弓' || Math.floor(R() * 100) < hit - distraction; // 弓系比照投系：絕對命中
+    if (kind === '弓') { A.prof['投'] += 1; A.prof['槍'] += 1; } else A.prof[kind] += 1; // WEPTREAD：每次攻擊（不論命中）熟練 +1；弓系投、槍各 +1
+    const wk = profMult(profOf(A, kind));
     // 消耗：槍每射一發耗 1 發；投／爆每次用掉 1 個；近戰武器每「命中」一次耐久 -1（Joy 指定），歸零就壞
     const w = A.w; let broke = null;
     if (w) {
       if (w.k === 'WT' || w.k === 'WE') { w.d--; if (w.d <= 0) { broke = `${w.n} 用完了。`; A.w = null; } }
-      else if (w.k === 'WG') { if (w.d > 0) w.d--; }
+      else if (isGun(w)) { if (w.d > 0) w.d--; else if (isBow(w) && R() < BOW_BREAK) { broke = `${w.n} 斷掉了！`; A.w = null; } } // 沒彈藥的弓當鈍器揮：75% 壞掉
       else if (ok && (w.d < 99 || w.finiteDurability)) { w.d--; if (w.d <= 0) { broke = `${w.n} 壞掉了！`; A.w = null; } }
     }
     lines.push({ x: `用 ${wn} ${VERB[kind]} ${B.name}！` });
@@ -539,8 +603,8 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       return 1;
     }
     // 傷害（ATTACK1）：att_p＝(武器效＋攻)×攻倍率；def_n＝(防＋全部防具)×防倍率；result＝(att_p×熟練倍率 − def_n)÷2，再加 rand(result)
-    let burn = false;
-    if (kind !== '爆' && A.pers === 'teacher' && !A.burned && A.hp > 1 && R() < 0.1) { A.burned = true; burn = true; A.hp = Math.ceil(A.hp / 2); lines.push({ x: `${A.name} 燃燒了自己的生命（體力減半），得到了不可思議的力量！`, c: 'y' }); }
+    let burn = !!(A.sweepRage && A.pers === 'teacher'); // 清場：真金發從一開始就處於燃燒生命的狀態
+    if (!burn && kind !== '爆' && A.pers === 'teacher' && !A.burned && A.hp > 1 && R() < 0.1) { A.burned = true; burn = true; A.hp = Math.ceil(A.hp / 2); lines.push({ x: story('battle.jinfa.burn').replace('板持 金發', A.name), c: 'y' }); }
     const attP = attackBase(A, w0) * (kind === '爆' ? 1 : atp(s, A, roleA) * (burn ? (s.diff === 'hard' ? 4 : 2) : 1));
     const defense = B.def + (kind === '投' ? 0 : armorSum(B));
     const defP = kind === '爆' ? armorSum(B) : defense * dfp(s, B, roleA === 'act' ? 'bat' : 'act');
@@ -688,7 +752,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     let bFled = false;
     if (A.hp > 0 && B.hp > 0) {
       if (!B.npc && B.bpol === 5 && B.sta >= staminaCost(s, 10, B) && !(B.rest && B.rest.type === '靜養')) bFled = flee(s, B, lines);
-      else if (opt.duel?.guard || opt.duel?.item !== undefined || R() < counterChance(B)) {
+      else if (B.fakeJinfa || opt.duel?.guard || opt.duel?.item !== undefined || R() < counterChance(B)) {
         if (reachOK || opt.duel?.guard || opt.duel?.item !== undefined) strike(s, B, A, 'bat', lines, true, opt.duel);
         else lines.push({ x: `${B.name} 不能反擊！` });
       }
@@ -766,7 +830,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     if (plan.old) dropOrStore(s, a, plan.old);
     return `直接裝備了 ${item.n}。${plan.old ? `${plan.old.n}${plan.dropsOld ? '留在原地' : '放入背包'}。` : ''}`;
   }
-  function weaponScore(a, w) { const k = w ? D.WKIND[w.k] : '毆'; const hit = !w ? 70 : (w.k === 'WE' || (w.k === 'WG' && w.d > 0)) ? 50 : 75; return attackBase(a, w) * profMult(a.prof[k]) * (k === '投' ? 1 : (Math.min(100, hit + clubHitBonus(a, w?.k === 'WG' && w.d <= 0 ? '毆' : k) + Math.floor(a.prof[k] / 20))) / 100) * (w && (w.k === 'WT' || w.k === 'WE') ? 0.9 : 1); }
+  function weaponScore(a, w) { const k = !w ? '毆' : isBow(w) ? (w.d > 0 ? '弓' : '毆') : D.WKIND[w.k]; const hit = !w ? 70 : (w.k === 'WE' || (isGun(w) && w.d > 0)) ? 50 : 75; return attackBase(a, w) * profMult(profOf(a, k)) * ((k === '投' || k === '弓') ? 1 : (Math.min(100, hit + clubHitBonus(a, isGun(w) && w.d <= 0 ? '毆' : k) + Math.floor(a.prof[k] / 20))) / 100) * (w && (w.k === 'WT' || w.k === 'WE') ? 0.9 : 1); }
   const hackSupplies = ['行動PC', '行動電話', 'PowerBook', '電池', '雷達用電池'];
   const isHackBattery = name => name === '電池' || name === '雷達用電池';
   const plansHack = (s, a) => a.club === '資訊社' && !s.hackDone;
@@ -782,7 +846,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   function hackSupplySlot(a) {
     const free = freeSlot(a);
     if (free >= 0) return free;
-    const junk = a.items.findIndex(item => item.k === 'Y' && !hackSupplies.includes(item.n) &&
+    const junk = a.items.findIndex(item => item.k === 'Y' && !isCode(item) && !hackSupplies.includes(item.n) &&
       !['解毒劑', '子彈', '毒藥'].includes(item.n));
     if (junk >= 0) return junk;
     return a.items.findIndex((item, i) => isFood(item) &&
@@ -844,8 +908,11 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     return clamp(p, 0, 0.95);
   }
   function wantAttack(s, a, b) {
+    if (a.fakeJinfa) return false; // 假金發不主動攻擊，只在被攻擊時反擊
+    if (b.fakeJinfa) return false; // 電腦同學不主動攻擊廢校的假金發
     if (a.npc) return !b.npc;
     if (a.isP || mates(s, a, b)) return false;
+    if (hasCode(a) && !b.npc) return false; // 拿到程式解除碼的電腦同學躲起來，不主動出手
     if (a.sta < staminaCost(s, COST.attack, a)) return false;
     const role = hackActive(s) ? hackRole(a) : null;
     if (b.npc) return R() < (role === 'help' ? 0.95 : role === 'spoil' ? (b.hp < b.mhp * 0.25 ? 0.7 : 0.08) : 0.3);
@@ -875,14 +942,17 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       startHackDuel(s, a, b);
       return;
     }
+    if (((a.isP && b.fakeJinfa) || (b.isP && a.fakeJinfa)) && !s.fakeSeen) { s.fakeSeen = true; group(s); plog(s, story('fake.encounter'), 'y'); } // 假金發登場（只提示一次）
     const aFirst = Math.floor(R() * 10) <= chkpnt2(s, a); // SEARCH2：dice3 <= chkpnt2 → 先制，否則被奇襲（ATTACK2）
     if (aFirst) {
       if (a.isP) {
         s.pend = { type: 'enc', eid: b.id, lines: [{ x: `[${clock(s)}] ${full(b)}`, c: 'hd' }, { x: `${a.name} 四處張望……` }, { x: `${b.name} 好像沒注意到你……`, c: 'y' }, { x: '那麼，要做什麼呢……' }] };
+        if (a.light) s.pend.lines.splice(3, 0, { x: story('light.encounter', { TARGET: b.name, CLOTH: clothOf(b) }), c: 'y' });
+        else if (a.direct === 'ryougi') s.pend.lines.splice(3, 0, { x: story('direct.ryougi.meet'), c: 'y' });
         group(s); plog(s, `發現了 ${b.name}！`, 'y');
       } else if (b.isP && mates(s, a, b)) {
         group(s); plog(s, `隊友 ${a.name} 過來打了招呼。`, 'g');
-      } else if (wantAttack(s, a, b)) { fight(s, a, b, { amb: true }); aiRengo(s, a, b); }
+      } else if (wantAttack(s, a, b)) { if (b.light && b.isP) { group(s); plog(s, story('light.ambush', { ATTACKER: a.name }), 'r'); } fight(s, a, b, { amb: true }); aiRengo(s, a, b); }
       return;
     }
     // b 先察覺
@@ -892,7 +962,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     }
     if (a.isP) {
       if (mates(s, a, b)) { group(s); plog(s, `遇到了隊友 ${b.name}。`, 'g'); return; }
-      if (wantAttack(s, b, a)) fight(s, b, a, { amb: true });
+      if (wantAttack(s, b, a)) { if (a.light) { group(s); plog(s, story('light.ambush', { ATTACKER: b.name }), 'r'); } fight(s, b, a, { amb: true }); }
       else { group(s); plog(s, '有個人影一閃而過，消失在視線之外……', 'y'); }
       return;
     }
@@ -915,14 +985,16 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     if (k === 'HS') return ['【耐力回復】', '吃下可以回復耐力。'];
     if (k === 'HB') return ['【體耐回復】', '吃下可以回復體力和耐力。'];
     if (k === 'TR') return ['【陷阱】', '這個東西能佈置陷阱。'];
+    if (it.n === '彈珠') return ['【彈】', story('item.marble.desc').replace(/^【彈】/, '')];
+    if (it.n === '箭矢') return ['【彈】', story('item.arrow.desc').replace(/^【彈】/, '')];
     if (k[0] === 'W') return [`【${D.KIND_LABEL[k]}】`, '這個東西可以作為武器。'];
     if (k === 'DO') return ['【裝飾品】', '這個東西可以裝備。'];
     if (k[0] === 'D') return [`【${D.KIND_LABEL[k]}】`, '這個東西可以作為防具。'];
-    if (it.n === '子彈') return ['【彈】', '一定可以在什麼裡能使用吧。'];
+    if (it.n === '子彈' || it.n === '箭矢') return ['【彈】', '一定可以在什麼裡能使用吧。'];
     return ['【道具】', '一定可以在什麼裡能使用吧。'];
   }
   // BR1.19：同一道具（子彈、磨刀石、解毒劑、縫紉工具、電池、陷阱…）撿到時直接疊在一起
-  const STACK = ['子彈', '磨刀石', '賢者的磨刀石', '解毒劑', '針線包',
+  const STACK = ['子彈', '箭矢', '彈珠', '磨刀石', '賢者的磨刀石', '解毒劑', '針線包',
     '電池', '雷達用電池', '釘', '鋼釘', '不鏽鋼釘', '超合金釘', '毒藥', '幽靈的毒藥'];
   function stackSlot(a, it) { return a.items.findIndex(x => x && x.n === it.n && x.k === it.k && x.e === it.e && x.d > 0 && it.d > 0 && !x.p && !it.p && (STACK.includes(it.n) || it.k === 'TR')); }
   // 玩家把一樣東西放進背包：可疊就疊，有空位就放，否則 -1
@@ -948,7 +1020,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       if (slot >= 0) { makeHackSupplyRoom(s, a, slot); a.items[slot] = it; return; }
     }
     // AI：換掉沒用的
-    const junk = a.items.findIndex(x => x && x.k === 'Y' && !['解毒劑', '子彈', '毒藥'].includes(x.n) &&
+    const junk = a.items.findIndex(x => x && x.k === 'Y' && !isCode(x) && !['解毒劑', '子彈', '毒藥'].includes(x.n) &&
       !(plansHack(s, a) && hackSupplies.includes(x.n)));
     if (junk >= 0 && (isFood(it) || isWeapon(it))) { s.ground[a.area].push(a.items[junk]); a.items[junk] = it; } else s.ground[a.area].push(it);
   }
@@ -966,6 +1038,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     if (!a.isP || !isNoteArea(a.area) || s.mapFinds?.['先人的筆記']) return;
     const t = noteHintText(a.area); if (t) plog(s, t, 'y');
   }
+  const DN_FIND_RATE = 0.02;
   function randomPoolItem(s, ar, actor) {
     if (actor && actor.isP) {
       const key = isNoteArea(ar) ? '先人的筆記' : '地圖';
@@ -973,11 +1046,12 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       if (!s.mapFinds[key] && R() < (key === '先人的筆記' ? NOTE_RATE : MAP_RATE)) { s.mapFinds[key] = true; return mkItem(key); }
     }
     const pool = D.AREAS[ar].pool, r = R();
-    if (r >= 0.995 && (s.deathNotesFound || 0) < 3) {
+    if ((s.wave || 0) >= 1 && (s.deathNotesFound || 0) < 3 && R() < DN_FIND_RATE) { // 第一次禁區公告之後才找得到；每次撿到東西 2%，每局最多 3 本
       s.deathNotesFound = (s.deathNotesFound || 0) + 1;
       return mkItem('■DeathNote■');
     }
     if (r >= 0.992 && r < 0.995) return mkItem('大天使的氣息');
+    if (r >= 0.970 && r < 0.982) return mkItem('蘋果'); // 死神的最愛：全島各區都有一點機會（旅館遺跡另有固定產物）
     if (r >= 0.982 && r < 0.992 && pool.includes('御神籤')) return mkItem('★月影翩翩吸運符★');
     // 原版：各區有固定產物，其餘「到處都有」的隨機出現；強力物品較少
     const n = r < 0.03 ? pick(PUNS) : (pool.length && r < 0.6) ? pick(pool) : r < 0.93 ? pick(D.RAND_LO) : pick(D.RAND_HI);
@@ -987,8 +1061,14 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     const c = exploreCost(s, a);
     if (a.sta < c) { if (a.isP) plog(s, '耐力不足，連探索的力氣都沒有了……先休息或吃點東西吧。', 'r'); return false; }
     a.sta -= c;
-    if (a.isP) { s.ps.explores++; plog(s, `在 ${D.AREAS[a.area].n} 四處探索……`); }
+    if (a.isP) { s.ps.explores++; plog(s, `在 ${D.AREAS[a.area].n} 四處探索……`); fakeOldschoolTalk(s); }
     poisonTick(s, a); if (!a.alive) return true;
+    if (a.isP && s.dnEmpty && s.dnCodePending && a.area === D.SCHOOL) { // 事件 4 後駭入：空無一人的分校，第一次探索必定找到解除碼
+      s.dnCodePending = false;
+      const c = mkItem('程式解除碼'); c.coup = true;
+      pickupNew(s, a, c, story('dn.empty.found'));
+      return true;
+    }
     return search2(s, a, 'search');
   }
   function explorationExperience(s, a) {
@@ -1065,12 +1145,25 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     else { const evd = areaEvent(s, a); if (evd && mode === 'search') explorationExperience(s, a); else if (!evd && mode === 'search') noteHint(s, a); }
     return true;
   }
+
+  // 玩家在廢校、假金發在場且沒被攻擊過：和平的關心進度台詞（每次來到廢校只說一次）
+  function fakeOldschoolTalk(s) {
+    const p = P(s);
+    if (!p.alive || p.area !== D.OLDSCHOOL || s.forb.includes(D.OLDSCHOOL)) return;
+    if (s.dnPresident) { if (!s.dnOldVisit) { s.dnOldVisit = true; group(s); plog(s, story('dn.empty.oldschool'), 'm'); } return; }
+    const f = s.st.find(a => a.fakeJinfa && a.alive && a.area === D.OLDSCHOOL);
+    if (!f || f.hostile) { s.fakeTalkVisit = false; return; }
+    if (s.fakeTalkVisit) return;
+    s.fakeTalkVisit = true;
+    group(s); plog(s, story('fake.oldschool.chat'), 'm');
+  }
   function moveTo(s, a, dest, searchOnArrival = true) {
     const c = moveCost(s, a);
     if (a.sta < c) { if (a.isP) plog(s, '耐力不足，腳已經抬不起來了……', 'r'); return false; }
     if (s.forb.includes(dest) || dest === a.area) return false;
     a.sta -= c; a.area = dest;
-    if (a.isP) { s.ps.moves++; plog(s, `移動到 ${D.AREAS[dest].n}。`); plog(s, areaDesc(s, dest), 'y'); noteHint(s, a); }
+    if (a.isP && dest !== D.OLDSCHOOL) s.fakeTalkVisit = false;
+    if (a.isP) { s.ps.moves++; plog(s, `移動到 ${D.AREAS[dest].n}。`); plog(s, areaDesc(s, dest), 'y'); noteHint(s, a); fakeOldschoolTalk(s); }
     poisonTick(s, a); if (!a.alive) return true;
     if (searchOnArrival) search2(s, a, 'move');
     if (a.isP && !s.pend) plog(s, '那麼，要做什麼呢？');
@@ -1080,39 +1173,177 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   // ---------- 物品使用（共用） ----------
   const instantTools = new Set([
     '解毒劑', '磨刀石', '賢者的磨刀石', '釘', '鋼釘', '不鏽鋼釘', '超合金釘',
-    '針線包', '子彈', '簡易雷達', '雷達', '電池', '雷達用電池', '■DeathNote■', '阿茲卡班通緝令', '御神籤'
+    '針線包', '子彈', '箭矢', '簡易雷達', '雷達', '電池', '雷達用電池', '■DeathNote■', '阿茲卡班通緝令', '御神籤'
   ]);
   const canUseFound = it => !!it && (it.n === '■軍用雷達■' || (it.d > 0 && (isFood(it) || instantTools.has(it.n) || militaryRadars.has(it.n))));
 
   function reloadGun(s, a, idx, gun, ammo = a.items[idx]) {
     const say = text => { if (a.isP) plog(s, text); };
-    if (ammo?.n !== '子彈') return;
-    if (gun?.k !== 'WG') return say('沒有裝備槍。');
+    if (!isAmmo(ammo)) return;
+    if (!isGun(gun)) return say('沒有裝備槍或弓。');
+    if (ammo.n !== ammoOf(gun)) return say(`${gun.n} 要用${ammoOf(gun)}，不能裝${ammo.n}。`);
     const cap = gun.mag || 6;
     const add = Math.min(cap - gun.d, ammo.d);
-    if (add <= 0) return say('子彈已經滿了。');
+    if (add <= 0) return say(`${ammo.n}已經滿了。`);
     gun.d += add;
     ammo.d -= add;
     if (idx !== null && ammo.d <= 0) a.items[idx] = null;
-    say(`${gun.n} 裝彈 ${add} 發。（彈 ${gun.d}/${cap}，剩 ${Math.max(0, ammo.d)} 發）`);
+    const u = ammoOf(gun) === '箭矢' ? '矢' : '彈'; say(`${gun.n} 裝${u} ${add} 發。（${u} ${gun.d}/${cap}，剩 ${Math.max(0, ammo.d)} 發）`); // 箭矢＝「裝矢」，其餘（子彈、彈珠）＝「裝彈」
   }
-  const noteLines = {
-    aggressive: '班上那個總是礙事的人，寫上去看看好了……',
-    rebel: '如果這本筆記是真的，也許能讓局勢改變。',
-    cautious: '寫上名字就會死？就當是個玩笑，試一次吧……',
-    looter: '拿到這種東西，總得試試它到底有什麼用。',
-    hider: '像玩笑般的死亡筆記……隨便寫上一個討厭的人的名字看看好了。',
-    camper: '在這裡等了夠久了。寫個名字看看會發生什麼吧。',
-    poisoner: '光靠寫名字就能讓人倒下？比起下毒，倒是方便多了。'
-  };
-  function useDeathNote(s, a) {
+  // ---------- 死亡筆記本（事件判定）----------
+  // 70% 寫同學名字（只挑活著的其他同學）／15% 當成作業本寫自己名字／10% 寫金發 → 監督階層混亂／5% 寫大東亞共和國總統 → 隱藏事件。
+  // 金發／總統事件每局最多發生一次（兩者共用）；之後再抽到就改成事件 1。
+  const DN_EERIE = ['dn.eerie.1', 'dn.eerie.2', 'dn.eerie.3', 'dn.eerie.4', 'dn.eerie.5'];
+  // star=true：★DeathNote★（蘋果＋死亡筆記本合成）→ 事件 2 失效，機率併入事件 4 → 70/0/10/20
+  const PRESIDENT_START_CHANCE = 0.25; // 開局就讓總統死亡的機率（隱藏）
+  function dnRoll(s, star) {
+    const r = R();
+    let ev = star ? (r < 0.70 ? 1 : r < 0.80 ? 3 : 4) : (r < 0.70 ? 1 : r < 0.85 ? 2 : r < 0.95 ? 3 : 4);
+    if (ev >= 3 && s.dnSpecial) ev = 1;
+    if (ev >= 3 && s.presidentDeadStart) ev = 1; // 這局總統病逝（金發與大人都撤離）：事件 3（寫金發）、事件 4（寫總統）都只當事件 1
+    return ev;
+  }
+  function useDeathNote(s, a, forced, star) {
+    let ev = forced || dnRoll(s, star);
+    if (star && ev === 2) ev = 1; // ★DeathNote★ 不會寫到自己
+    if (ev >= 3 && s.presidentDeadStart) ev = 1; // 指定事件 3、4 也一樣
+    if (star && a.isP) plog(s, story('star.line', { NAME: a.name }), 'm');
     const personality = a.pers ?? (a.pol === 1 ? 'aggressive' : a.pol === 3 ? 'hider' : null);
-    plog(s, `${a.name}：「${noteLines[personality] || '這本筆記說寫上名字就會死……試試看吧。'}」`, 'm');
-    const target = pick(s.st.filter(other => other !== a && !other.gone));
-    if (!target) return;
-    plog(s, `${a.name} 在 ■DeathNote■ 上寫下了「${target.name}」的名字。`, 'y');
-    if (target.alive) die(s, target, a, 'deathnote');
-    else plog(s, `${target.name} 已經死了，什麼也沒發生。`);
+    const say = (x, c) => { if (a.isP) plog(s, x, c); };
+    const quote = () => { const k = story('dn.line.' + personality, { NAME: a.name }) || story('dn.line.default', { NAME: a.name }); plog(s, k, 'm'); };
+    if (ev === 1) {
+      quote();
+      const target = pick(s.st.filter(o => o !== a && o.alive && !o.gone && !o.npc)); // 已死的、政府方都不會被寫到
+      if (!target) { plog(s, story('dn.nobody'), 'm'); return; }
+      plog(s, story('dn.write.name', { NAME: a.name, TARGET: target.name }), 'y');
+      die(s, target, a, 'deathnote');
+      return;
+    }
+    if (ev === 2) { // 沒看清楚是死亡筆記本，當成作業本先寫上自己的名字
+      plog(s, story('dn.self.line', { NAME: a.name }), 'm');
+      die(s, a, null, 'dnself');
+      return;
+    }
+    if (a.isP) quote();
+    if (ev === 3) dnJinfa(s, a, say); else dnPresident(s, a, say);
+  }
+  // ---------- 即死系彩蛋 ----------
+  // 夜神月（死亡筆記本）、七夜／遠野 志貴（劈向 死線）、兩儀 式／織（刺向 死點）與測試角色「新都 先生」：戰鬥畫面（玩家先發現／偷襲對手，即 pend.type==='enc'）可直接令對手死亡。
+  // 耗一次探索的耐力（20，攻擊本作不耗耐力）。筆記：只有假金發無效（替身，看不到真名，不耗耐力、不會轉為敵對）；直死：無一例外（政府人員、金發、假金發都會死）。
+  // 死亡走原本的 die()：政府人員照常掉落、真金發 → onTeacherDown（解禁＋解除碼＋倒數）、假金發 → onFakeDown（假碼給擊殺者）。
+  const DIRECT_CHARS = [['七夜', '志貴', 'shiki'], ['遠野', '志貴', 'shiki'], ['兩儀', '式', 'ryougi'], ['兩儀', '織', 'ryougi']];
+  const DIRECT_KNIFE = '軍用小刀'; // 起始多一把：原物品表的基本小刀（20/4，開局武器池本來就有）
+  // 夜神月的名牌用詞（t571u）：學生＝制服、監察員／兵士（非學生的政府人員）＝軍服、金發（含假金發）＝衣服
+  const clothOf = x => (x.pers === 'teacher' || x.fakeJinfa) ? '衣服' : x.npc ? '軍服' : '制服';
+  function instaKill(s, p, type) {
+    const pd = s.pend;
+    if (!p.alive || !pd || pd.type !== 'enc') return;
+    if (!(type === 'light' ? (p.light || p.testProfile) : (p.direct || p.testProfile))) return;
+    // 直死之眼（t571u）：四個直死角色與新都共用同一顆按鈕；志貴＝砍（死線）、兩儀＝刺（死點）；新都先生沒有固定角色，依序輪流（砍、刺、砍…）
+    const style = type === 'light' ? null : (p.direct || ((p.directKills || 0) % 2 ? 'ryougi' : 'shiki'));
+    const e = s.st[pd.eid];
+    const res = (x, c) => { s.pend = { type: 'res', eid: e.id, lines: [{ x, c: c || 'y' }] }; };
+    if (!e.alive || e.area !== p.area) return res('對方已經不在這裡了……');
+    if (type === 'light' && e.fakeJinfa) { e.lightFakeTries = (e.lightFakeTries || 0) + 1; return res(story(e.lightFakeTries > 1 ? 'light.fake.again' : 'light.fake', { TARGET: e.name })); } // 假金發：筆記無效，沒有消耗
+    const cost = staminaCost(s, COST.explore, p); // 攻擊本作不耗耐力，比照一次探索（20）
+    if (p.sta < cost) return res(type === 'light' ? story('light.tired') : '耐力不足，舉不起武器……只好悄悄離開。', 'r');
+    p.sta -= cost;
+    const lines = [];
+    if (type === 'light') {
+      lines.push({ x: story('light.write.badge', { CLOTH: clothOf(e) }), c: 'y' });
+      lines.push({ x: story('light.write.line', { NAME: p.name, TARGET: e.name }), c: 'y' });
+    } else {
+      const blade = p.w && D.WKIND[p.w.k] === '斬' ? p.w.n : DIRECT_KNIFE; // 用哪把刀：手上拿的是劍系就用它，否則用起始的小刀
+      lines.push({ x: story('direct.' + style + '.use', { NAME: p.name, WEAPON: blade, TARGET: e.name }), c: 'y' });
+      lines.push({ x: story('direct.' + style + '.line', { TARGET: e.name }), c: 'r' });
+      if (style === 'ryougi') lines.push({ x: story('direct.ryougi.after'), c: 'y' });
+    }
+    s.pend = null;
+    die(s, e, p, type === 'light' ? 'lightnote' : style);
+    if (type === 'light') { p.lightKills = (p.lightKills || 0) + 1; lines.push({ x: story('light.write.result', { TARGET: e.name }), c: 'g' }); lines.push({ x: story('light.react.kill.' + ri(1, 3)), c: 'y' }); }
+    else { p.directKills = (p.directKills || 0) + 1; chat(s, '本部', story('direct.' + style + '.line', { TARGET: e.name })); }
+    group(s); for (const l of lines) plog(s, l.x, l.c);
+    if (type === 'light' && R() < 0.5) { const ais = alive(s).filter(x => !x.isP); if (ais.length) chat(s, pick(ais).name, story('light.chat.' + ri(1, 3))); }
+    if (s.over || !p.alive) return;
+    if (lootOptions(e).length && !e.shattered) { lines.push({ x: `獲得了 ${e.name} 身上的資金。要奪走什麼？（可以一樣一樣拿，選「離開」結束）`, c: 'g' }); s.pend = { type: 'loot', eid: e.id, lines }; }
+    else s.pend = { type: 'res', eid: e.id, lines };
+  }
+  const lightWrite = (s, p) => instaKill(s, p, 'light');
+  // 政變結局第一段：依總統怎麼死的顯示（玩家自己用死筆寫的 → note；開局抽中病逝或別人寫的 → sick）
+  const coupByPlayer = s => s.dnSpecial === 'president' && s.dnPresidentBy === s.pi; // 政變原因：只有玩家自己用死筆寫下總統名字才是 note 版，其餘一律 sick 版（Joy t571u）
+  const coupCause = s => story(coupByPlayer(s) ? 'coup.cause.note' : 'coup.cause.sick');
+  const coupJoke = s => story(coupByPlayer(s) ? 'coup.joke.note' : 'coup.joke.sick'); // 政變結局第 5 行「原本以為…只是個笑話」依原因換版（t572u）
+  const lightPraise = p => story(p && p.lightKills ? 'lightwin.praise.kill' : 'lightwin.praise.nokill'); // 夜神月優勝：金發的誇獎依這局有沒有用筆記殺過人（t572u）
+  // 事件 3：寫下板持金發 → 禁區全解除、金發死亡（屍體可搜、解除碼在屍體上）、兵士仍在島上巡邏
+  function dnJinfa(s, a, say) {
+    let t = realTeacher(s);
+    say(story('dn.jinfa.line'), 'y');
+    if (t && !t.alive) { say(story('dn.jinfa.none'), 'y'); return; } // 真金發已死／已退場
+    if (!t) { spawnGovernment(s); t = realTeacher(s); }
+    s.dnSpecial = 'jinfa';
+    s.hackDone = true; // 禁區已全解除，之後不必再駭入（避免重複生成政府人員）
+    for (const f of s.st) if (f.fakeJinfa && f.alive) { f.alive = false; f.gone = true; } // 假金發退場
+    t.area = D.SCHOOL;
+    die(s, t, null, 'deathnote'); // → onTeacherDown：全域解禁、解除碼留在屍體、開始 6 小時（顯示）警報倒數
+    news(s, story('dn.jinfa.gov'), 'sys');
+    if (P(s).alive) { group(s); plog(s, story('dn.jinfa.gov'), 'y'); }
+  }
+  // 事件 4：寫下大東亞共和國總統 → 沒有任何報導，只留下隱藏旗標與越來越詭異的氣氛
+  function dnPresident(s, a, say) {
+    s.dnSpecial = 'president'; s.dnPresident = true; s.dnPresidentBy = a.id;
+    s.eerie = { i: 0, at: s.gt + 5 * MIN };
+    for (const f of s.st) if (f.fakeJinfa && f.alive) { f.alive = false; f.gone = true; } // 假金發悄悄消失
+    say(story('dn.president.line'), 'y');
+  }
+  // 開局 25%（種子亂數）：這局的總統會病逝（s.presidentDeadStart）。第一次禁區公告時才真的發生（presidentFalls）：
+  // 所有大人（金發、監察員、兵士、假金發）撤離，之後只剩禁區廣播自動執行。接著與死亡筆記本事件 4 同一個隱藏狀態
+  // （詭異氣氛、駭入後沒有大人、分校碼→政變結局、最後一人→空虛結局）。不設 dnSpecial。
+  function presidentFalls(s) {
+    s.dnPresident = true;
+    s.eerie = { i: 0, at: s.gt + 5 * MIN };
+    for (const o of s.st) if (o.npc && o.alive) { o.alive = false; o.gone = true; } // 已經出現的政府人員（駭入在先的局）全部撤離
+    news(s, story('pres.fall.news'), 'sys');
+    if (P(s).alive) { group(s); plog(s, story('pres.fall.log'), 'y'); }
+  }
+  // 公頻：總統傳聞（所有局都會出現，總統已死的局稍微常一點；不寫進新聞，避免變成明顯提示）
+  const PRESIDENT_RUMOR = {
+    all: ['pres.rumor.1', 'pres.rumor.2', 'pres.rumor.3'],
+    aggressive: 'pres.rumor.aggressive', rebel: 'pres.rumor.rebel', cautious: 'pres.rumor.cautious', looter: 'pres.rumor.looter', hider: 'pres.rumor.hider'
+  };
+  function presidentRumor(s, a) {
+    if (s.presidentRumorCount === undefined) { s.presidentRumorCount = 0; s.presidentRumorNext = s.gt + ri(3, 8) * MIN; }
+    if (s.presidentRumorCount >= 3 || s.gt < s.presidentRumorNext) return false; // 每局最多 3 次，且間隔約顯示 20～40 分鐘
+    if (R() >= (s.presidentDeadStart || s.dnPresident ? 0.16 : 0.10)) return false;
+    const pool = s.dnPresident ? ['pres.rumor.dead.1', 'pres.rumor.dead.2', 'pres.rumor.dead.3'] : PRESIDENT_RUMOR.all.concat(PRESIDENT_RUMOR[a.pers] ? [PRESIDENT_RUMOR[a.pers]] : []); // 總統確定死亡之後改傳「已經死了」的版本（t572u）
+    chat(s, a.name, story(pick(pool)));
+    s.presidentRumorCount++; s.presidentRumorNext = s.gt + ri(5, 10) * MIN;
+    return true;
+  }
+  function dnEerie(s) {
+    const e = s.eerie, i = e.i++;
+    e.at = s.gt + ri(8, 12) * MIN;
+    if (P(s).alive) { group(s); plog(s, story(DN_EERIE[i]), 'm'); }
+    if (i < 3) { const ais = alive(s).filter(x => !x.isP); if (ais.length) chat(s, pick(ais).name, story('dn.chat.' + (i + 1))); }
+  }
+  // 事件 4 之後駭入成功：政府人員一個也沒有出現，解除碼放在分校等人探索
+  function dnEmptyHack(s, a) {
+    s.hackDone = true; s.dnEmpty = true; s.dnCodePending = true;
+    for (const f of s.st) if (f.fakeJinfa && f.alive) { f.alive = false; f.gone = true; }
+    liftAllZones(s);
+    news(s, `<b>${full(a)}</b> 駭入了政府的系統！ 所有禁區解除，頸環停止運作。`, 'win');
+    news(s, story('dn.empty.hack'), 'sys');
+    if (P(s).alive) { group(s); plog(s, `【緊急】${a.isP ? '你' : a.name} 駭入了系統！ 禁區全部解除了。`, 'g'); plog(s, story('dn.empty.hack'), 'y'); }
+    const ais = alive(s).filter(x => !x.isP); if (ais.length) chat(s, pick(ais).name, story('dn.chat.empty'));
+  }
+  // 政變解除碼：沒有大人了，直接結束
+  function useCoupCode(s, p) {
+    if (s.final) return;
+    s.codeUsed = true;
+    const al = alive(s);
+    s.final = { winner: 'escape', ending: 'coup', by: p.id, t: s.gt, survivors: al.map(a => a.id), allies: [] };
+    news(s, story('dn.coup.news', { N: al.length }), 'win');
+    news(s, story('dn.coup.end.news'), 'win');
+    s.over = { type: 'escape', ending: 'coup', t: s.gt };
   }
 
   function clearCorpses(s) {
@@ -1184,7 +1415,16 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
 
   function useItem(s, a, idx, target, it = a.items[idx]) {
     if (!it) return;
+    if (isCode(it)) {
+      if (!a.isP) return; // NPC 拿到解除碼也不會使用（躲起來）
+      if (it.fake) return useFakeCode(s, a, idx);
+      if (it.coup) { if (idx !== null && idx !== undefined) a.items[idx] = null; return useCoupCode(s, a); }
+      if (!s.teacherDead) return plog(s, story('unlock.use.early'), 'r');
+      if (idx !== null && idx !== undefined) a.items[idx] = null;
+      return useUnlockCode(s, a);
+    }
     const say = (x, c) => a.isP && plog(s, x, c);
+    if (it.n === '彈珠' && isGun(a.w) && ammoOf(a.w) === '彈珠') return reloadGun(s, a, idx, a.w, it); // 手上是彈弓：彈珠用來裝填（要當投擲武器請先卸下彈弓）
     if (isWeapon(it)) { a.items[idx] = a.w; a.w = it; say(`裝備了 ${it.n}。`); return; }
     if (isArmor(it)) {
       const old = a.eq[it.k];
@@ -1210,6 +1450,8 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     switch (it.n) {
       case '御神籤': a.luck = savedLuck(a) + 1; used(); return drawFortune(s, a);
       case '■DeathNote■': used(); return useDeathNote(s, a);
+      case '★DeathNote★': used(); return useDeathNote(s, a, undefined, true);
+      case LIGHT_NOTE: return say(story('light.unknown'), 'y'); // 夜神月：不認識班上的人，只能在探索遇到對手時寫（戰鬥畫面的按鈕）
       case '阿茲卡班通緝令': {
         used();
         clearCorpses(s);
@@ -1235,7 +1477,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       case '賢者的磨刀石': if (!a.w || a.w.k !== 'WS') return say('沒有裝備劍類武器，磨刀石派不上用場。'); { const up = it.e + ri(0, 1); a.w.e += up; used(); return say(`把 ${a.w.n} 磨利了！ 攻擊力 +${up}（${a.w.e}）`, 'g'); }
       case '釘': case '鋼釘': case '不鏽鋼釘': case '超合金釘': if (!a.w || a.w.k !== 'WB') return say('釘子要釘在毆類武器上才有用。'); { const up = it.e + ri(0, 1); a.w.e += up; used(); return say(`把釘子釘進 ${a.w.n}！ 攻擊力 +${up}（${a.w.e}）`, 'g'); }
       case '針線包': if (!a.eq.DB) return say('身上沒有穿防具。'); if (a.eq.DB.start) return say(`${a.eq.DB.n}不能用針線包修補。`); { const up = it.e + ri(0, 1); a.eq.DB.d += up; used(); return say(`修補了 ${a.eq.DB.n}。 耐久 +${up}（${a.eq.DB.d}）`, 'g'); } // item1 縫紉工具
-      case '子彈': return reloadGun(s, a, idx, a.w, it);
+      case '子彈': case '箭矢': return reloadGun(s, a, idx, a.w, it);
       case '簡易雷達': case '雷達': {
         if (it.d <= 0) return say('沒有電了……');
         it.d--;
@@ -1314,6 +1556,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     let ex = 1; if (a.club === '資訊社') ex += 2; if (a.club === '化學社' && res.k === 'WE') ex += 4; if (a.club === '烹飪社' && isFood(res)) ex += 4;
     a.exp += ex; levelCheck(s, a, null);
     if (a.isP) plog(s, `合成成功！ 得到了 ${res.n}！`, 'g');
+    if (a.isP && res.n === '★DeathNote★') plog(s, story('star.merge'), 'y');
     return true;
   }
 
@@ -1344,7 +1587,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     if (it.n === '電池' || it.n === '雷達用電池') {
       return pcOf(a) || a.items.some(x => x && ['雷達', '簡易雷達'].includes(x.n)) ? 1 : 0;
     }
-    if (it.n === '子彈' && a.w?.k === 'WG') return Math.max(0, Math.min(it.d, (a.w.mag || 6) - a.w.d));
+    if (isAmmo(it) && isGun(a.w) && it.n === ammoOf(a.w)) return Math.max(0, Math.min(it.d, (a.w.mag || 6) - a.w.d));
     return 0;
   }
 
@@ -1390,7 +1633,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     a.items.forEach((it, i) => { if (isArmor(it) && (!a.eq[it.k] || a.eq[it.k].e < it.e)) useItem(s, a, i); });
     a.items.forEach((it, i) => {
       if (!it) return;
-      if (it.n === '子彈' && a.w && a.w.k === 'WG' && a.w.d < (a.w.mag || 6) / 2) useItem(s, a, i);
+      if (isAmmo(it) && isGun(a.w) && it.n === ammoOf(a.w) && a.w.d < (a.w.mag || 6) / 2) useItem(s, a, i);
       else if (it.n === '磨刀石' && a.w && a.w.k === 'WS') useItem(s, a, i);
       else if (it.n === '釘' && a.w && a.w.k === 'WB') useItem(s, a, i);
       else if ((it.n === '電池' || it.n === '雷達用電池') && pcOf(a) && pcOf(a).d <= 0) useItem(s, a, i);
@@ -1408,7 +1651,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     }
     // 合成
     for (const r of D.RECIPES) {
-      if (r[0].includes(r[1]) || lethalFoods.has(r[1])) continue;
+      if (r[0].includes(r[1]) || lethalFoods.has(r[1]) || r[1] === '★DeathNote★') continue; // 星號死筆只有玩家會合成
       const idx = []; const used = new Set();
       for (const n of r[0]) { const i = a.items.findIndex((x, j) => x && x.n === n && !used.has(j)); if (i < 0) break; idx.push(i); used.add(i); }
       if (idx.length === r[0].length && !(r[1] === '★生命之水★' && a.pers !== 'poisoner')) { combine(s, a, idx); break; }
@@ -1461,9 +1704,20 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     if (pp === 'looter') { const g = ok.filter(i => s.ground[i].length || D.AREAS[i].dig); if (g.length && R() < 0.5) return pick(g); }
     return pick(ok.filter(i => i !== a.area).length ? ok.filter(i => i !== a.area) : ok);
   }
+  // 清場：政府方主動搜捕。優先追玩家（六成），否則隨機一名學生；同區就直接開戰，不同區就移動過去（不進禁區）
+  function huntAct(s, a) {
+    const studs = alive(s).filter(o => !o.npc);
+    if (!studs.length) return;
+    const p = P(s);
+    const prey = (p.alive && R() < 0.6) ? p : pick(studs);
+    if (prey.area === a.area) { fight(s, a, prey, {}); return; }
+    if (!s.forb.includes(prey.area)) a.area = prey.area;
+  }
   function npcAct(s, a) {
     a.nextAct = s.gt + ri(70, 140) * 1000;
-    if (a.w && a.w.k === 'WG' && a.w.d <= 2) { const i = a.items.findIndex(x => x && x.n === '子彈'); if (i >= 0) useItem(s, a, i); }
+    if (isGun(a.w) && a.w.d <= 2) { const i = a.items.findIndex(x => x && x.n === ammoOf(a.w)); if (i >= 0) useItem(s, a, i); }
+    if (a.hunter && s.sweep && !s.teacherDead) { a.nextAct = s.gt + ri(40, 90) * 1000; huntAct(s, a); return; }
+    if (a.fakeJinfa) return; // 假金發：固定在廢校，不移動、不主動找人
     if (a.patrol && R() < 0.5) { a.area = pick(D.AREAS.map((_, j) => j).filter(j => j !== a.area)); }
     return; // BR1.19：政府方 NPC 不主動找人，只在被發見時應戰／奇襲
     const tg = shuffle(inArea(s, a.area).filter(o => !o.npc));
@@ -1549,9 +1803,135 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       const tn = pick(['小島同盟', '回家隊', '和平組', '生存者', '夜行', '燈塔組']) + ri(1, 9); const pw = String(ri(100, 999));
       s.recruits.push({ id: a.id, name: tn, pw }); a.team = tn; m = `想組隊的人，隊名/密碼是「${tn}/${pw}」，一起活下去吧`;
     }
+    else if (presidentRumor(s, a)) return;
     else m = R() < 0.55 ? pick(D.CHAT.any) : pick(D.CHAT[a.pers] || D.CHAT.any);
     chat(s, a.name, m);
   }
+
+  // ---------- 程式解除碼 / 假金發 ----------
+  const isCode = it => !!it && it.n === CODE_NAME;
+  const hasCode = a => !!(a && a.items && a.items.some(isCode));
+  const realTeacher = s => s.st.find(a => a.npc && a.pers === 'teacher' && !a.fakeJinfa);
+  function schoolOpen(s) { return hackActive(s) || !!s.noZones; }
+  function liftAllZones(s) { s.noZones = true; s.forb = []; s.relockAt = 0; if (s.hack) { s.hack.over = true; s.hack.done = true; } }
+
+  // 從屍體（含武器／裝備）或該區地上找出解除碼並取下
+  function detachCode(s, body) {
+    const o = lootOptions(body).find(o => isCode(o.it));
+    if (o) return takeFrom(body, o.src);
+    const g = s.ground[body.area] || [];
+    const i = g.findIndex(isCode);
+    if (i >= 0) return g.splice(i, 1)[0];
+    return null;
+  }
+  function putOnCorpse(s, body, it) {
+    const f = freeSlot(body);
+    if (f >= 0 && !body.shattered) body.items[f] = it; else s.ground[body.area].push(it);
+  }
+  // 解除碼交給擊殺者；擊殺者背包滿、或擊殺者是政府方／不存在 → 留在屍體（或地上）
+  function handCode(s, body, killer, fake) {
+    const it = detachCode(s, body);
+    if (!it) return null;
+    if (fake) it.fake = true; else delete it.fake;
+    if (killer && killer !== body && killer.alive && !killer.npc) {
+      const f = freeSlot(killer);
+      if (f >= 0) {
+        killer.items[f] = it;
+        if (killer.isP) { group(s); plog(s, story('unlock.pickup.player'), 'g'); }
+        else if (!fake) news(s, story('unlock.pickup.npc', { NAME: killer.name }), 'sys');
+        return it;
+      }
+    }
+    putOnCorpse(s, body, it);
+    if (P(s).alive && killer && killer.isP) { group(s); plog(s, story('unlock.drop.ground', { AREA: D.AREAS[body.area].n }), 'y'); }
+    return it;
+  }
+
+  // 真．板持金發死亡：不再自動逃脫；全域解除禁區，解除碼交給擊殺者，開始 6 小時（顯示）倒數
+  function onTeacherDown(s, v, k) {
+    if (s.teacherDead) return;
+    s.teacherDead = true;
+    liftAllZones(s);
+    handCode(s, v, k, false);
+    s.codeClock = { deathAt: s.gt, warnAt: s.gt + CODE_WARN_MIN * MIN, alarmAt: s.gt + CODE_ALARM_MIN * MIN, warned: false, used: false };
+    news(s, story('unlock.down.news'), 'win');
+    news(s, story('unlock.timer.start'), 'y');
+    if (P(s).alive) { group(s); plog(s, story('unlock.down.news'), 'g'); plog(s, story('unlock.timer.start'), 'y'); }
+    chat(s, '本部', story('unlock.timer.start'));
+    checkEnd(s);
+  }
+
+  // 玩家使用真解除碼 → 原本的駭客勝利（所有存活者逃出）
+  function useUnlockCode(s, p) {
+    if (!s.teacherDead) { plog(s, story('unlock.use.early'), 'r'); return; }
+    if (s.final) return;
+    s.codeUsed = true; if (s.codeClock) s.codeClock.used = true;
+    const al = alive(s);
+    s.final = { winner: 'escape', by: p.id, t: s.gt, survivors: al.map(a => a.id) };
+    const allies = al.filter(a => !a.isP && (s.hackAllies || []).includes(a.id));
+    s.final.allies = allies.map(a => a.id);
+    news(s, story('unlock.use.news', { N: al.length }), 'win');
+    news(s, '遊戲結束‧程式緊急停止', 'win');
+    s.over = { type: 'escape', t: s.gt };
+  }
+
+  function codeWarn(s) {
+    if (!s.codeClock || s.codeClock.warned) return;
+    s.codeClock.warned = true;
+    if (s.codeUsed || s.final) return;
+    news(s, story('unlock.timer.1h'), 'y');
+    chat(s, '本部', story('unlock.timer.1h'));
+    if (P(s).alive) { group(s); plog(s, story('unlock.timer.1h'), 'y'); }
+  }
+  function codeAlarm(s) {
+    if (!s.codeClock || s.codeUsed || s.final) return;
+    const al = alive(s);
+    s.final = { winner: null, t: s.gt, ending: 'alarm', lastStudentDeath: s.lastStudentDeath ?? null };
+    news(s, story('alarm.news'), 'forb');
+    news(s, story('alarm.end.news'), 'forb');
+    if (P(s).alive) s.over = { type: 'none', t: s.gt, cause: 'alarm', ending: 'alarm' };
+  }
+
+  // ---------- 假金發 ----------
+  // 出現規則（預設）：第 2 波禁區公告後（顯示 00:00 起）、且本局尚未駭入、且真金發未死 → 出現一名假金發，只出現一次。
+  function maybeSpawnFake(s) {
+    if (s.fakeSpawned || s.hackDone || s.teacherDead || s.dnPresident || s.wave < 2 || s.final) return;
+    const f = mkNPC(s, '板持 金發', 'teacher');
+    f.fakeJinfa = true;
+    const ci = f.items.findIndex(isCode);
+    if (ci >= 0) f.items[ci].fake = true;
+    f.area = D.OLDSCHOOL; // 固定在廢校，不遊蕩、不帶保鑣
+    f.patrol = false;
+    s.fakeSpawned = true;
+  }
+  function onFakeDown(s, v, k) {
+    handCode(s, v, k, true);
+    news(s, story('fake.death.news', { KILLER: k ? full(k) : '某人' }), 'sys');
+  }
+  // 使用假解除碼：不逃脫；真金發＋島上政府部隊開始清場，禁區全部解除，真金發一開始就處於燃燒生命狀態
+  function useFakeCode(s, p, idx) {
+    if (idx !== null && idx !== undefined) p.items[idx] = null;
+    news(s, story('fake.use.news'), 'r');
+    news(s, story('fake.use.reveal', { BROADCAST: story('fake.use.broadcast') }), 'y');
+    if (p.alive) { group(s); plog(s, story('fake.use.news'), 'r'); plog(s, story('fake.use.reveal', { BROADCAST: story('fake.use.broadcast') }), 'y'); }
+    chat(s, '板持 金發', story('fake.use.broadcast')); // 公頻只放金發自己說的話（旁白在進行狀況裡）
+    if (s.sweep || s.teacherDead) return;
+    s.sweep = true;
+    liftAllZones(s);
+    let real = realTeacher(s);
+    if (!real || !real.alive) {
+      real = mkNPC(s, '板持 金發', 'teacher');
+      for (const n of ['田原', '近藤', '野村', '加藤']) mkNPC(s, `監察員 ${n}`, 'kann');
+      const others = D.AREAS.map((_, j) => j).filter(j => j !== D.SCHOOL); const n = 15;
+      for (let i = 0; i < n; i++) { const sd = mkNPC(s, `兵士 ${['田原', '近藤', '野村', '加藤'][i % 4]}${i >= 4 ? Math.floor(i / 4) + 1 : ''}`, 'soldier'); sd.area = others[i % others.length]; }
+    }
+    for (const a of s.st) if (a.npc && a.alive && !a.fakeJinfa) { a.hunter = true; a.nextAct = Math.min(a.nextAct, s.gt + ri(20, 60) * 1000); }
+    if (!real.sweepRage) { real.sweepRage = true; real.burned = true; real.hp = Math.max(1, Math.ceil(real.hp / 2)); }
+    news(s, story('sweep.start'), 'forb');
+    news(s, story('sweep.rage'), 'y');
+    if (p.alive) { group(s); plog(s, story('sweep.start'), 'r'); plog(s, story('sweep.rage'), 'y'); }
+  }
+
   // ---------- 駭入結局 ----------
   function hackActive(s) { return !!(s.hack && !s.hack.over); }
   const HACK_RALLY_LINES = new Map([
@@ -1605,8 +1985,8 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     const lines = [{ x: `${enemy.name} 攔在你面前。分校決鬥開始。`, c: 'y' }];
     if (enemy.pers === 'teacher' && !s.hack.duelOpening) {
       s.hack.duelOpening = true;
-      lines.push({ x: '板持：「回來了啊。老師還以為，今天點名只會剩下一個人。」', c: 'm' });
-      if (allies.length) lines.push({ x: '板持：「你們約好一起回來的？」', c: 'm' });
+      lines.push({ x: story('battle.jinfa.duel.open'), c: 'm' });
+      if (allies.length) lines.push({ x: story('battle.jinfa.duel.allies'), c: 'm' });
     }
     if (allies.length) lines.push({ x: `${allies[0].name}：「我們在這裡。你不用一個人打。」`, c: 'm' });
     s.pend = { type: 'enc', eid: enemy.id, duel: { turn: 1, count: allies.length, support: Math.min(5, allies.length) }, lines };
@@ -1618,7 +1998,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       if (!item || item.d <= 0) return [];
       if ((isFood(item) && !isLethalFood(item) && p.hp < p.mhp && item.k !== 'HS') ||
           (item.n === '解毒劑' && p.poison) ||
-          (item.n === '子彈' && p.w?.k === 'WG' && p.w.d < (p.w.mag || 6))) return [i];
+          (isAmmo(item) && isGun(p.w) && item.n === ammoOf(p.w) && p.w.d < (p.w.mag || 6))) return [i];
       return [];
     });
   }
@@ -1671,7 +2051,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       pol: 0, bpol: 0, inj: [], poison: 0, poisonBy: null, area: D.SCHOOL, alive: true, kills: 0, rest: null,
       nextAct: s.gt + ri(60, 150) * 1000, dealt: 0, team: null, ignore: {}
     };
-    if (role === 'teacher') a.items[0] = mkItem('■軍用雷達■');
+    if (role === 'teacher') { a.items[0] = mkItem('■軍用雷達■'); a.items[1] = mkItem(CODE_NAME); }
     a.hp = a.mhp; a.sta = a.msta; s.st.push(a); return a;
   }
   // lib3 HACKING（BR1.19）＋ CSIEBR 共筆：資訊社 1/4、其他 1/9，整點會失效
@@ -1694,19 +2074,26 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   // 金發時限：維持舊比例（內部「下一個整小時」的兩倍，最長 120 內部分鐘＝顯示 8 小時；現實時間與舊版相同）。
   // 內部整小時在顯示時鐘上是 20:00／00:00／04:00／08:00 這幾個 4 小時節點。
   function nextHour(s) { const U = 60 * MIN; return (Math.floor(s.gt / U) + 1) * U; }
-  function triggerHack(s, a) {
-    s.hackDone = true;
-    s.hack = { by: a.id, start: s.gt, until: s.gt + 2 * (nextHour(s) - s.gt), saved: [...s.forb], over: false, done: false };
-    s.forb = [];
-    // BR1.19 base.dat：板持 金發（擔任）＋監察員 4 名在分校；兵士 15 名依序分配到其他地區（原站共筆寫作「監察員」）
+  // 政府人員：板持 金發＋監察員 4 名在分校；兵士 15 名（巡邏）散在其他地區
+  function spawnGovernment(s) {
     mkNPC(s, '板持 金發', 'teacher');
     for (const n of ['田原', '近藤', '野村', '加藤']) mkNPC(s, `監察員 ${n}`, 'kann');
     const others = D.AREAS.map((_, j) => j).filter(j => j !== D.SCHOOL); const n = 15;
     for (let i = 0; i < n; i++) { const sd = mkNPC(s, `兵士 ${['田原', '近藤', '野村', '加藤'][i % 4]}${i >= 4 ? Math.floor(i / 4) + 1 : ''}`, 'soldier'); sd.patrol = true; sd.area = others[i % others.length]; }
+    return n;
+  }
+  function triggerHack(s, a) {
+    if (s.dnPresident) return dnEmptyHack(s, a);
+    s.hackDone = true;
+    s.hack = { by: a.id, start: s.gt, until: s.gt + 2 * (nextHour(s) - s.gt), saved: [...s.forb], over: false, done: false };
+    for (const f of s.st) if (f.fakeJinfa && f.alive) { f.alive = false; f.gone = true; } // 駭入後真金發登場，假金發退場
+    s.forb = [];
+    // BR1.19 base.dat：板持 金發（擔任）＋監察員 4 名在分校；兵士 15 名依序分配到其他地區（原站共筆寫作「監察員」）
+    const n = spawnGovernment(s);
     news(s, `<b>${full(a)}</b> 駭入了政府的系統！ 所有禁區解除，頸環暫時停止運作。`, 'win');
-    news(s, `板持金發帶著 4 名監察員守在分校，${n} 名兵士散在島上各區。${hm(s, s.hack.until)} 駭入效果就會失效——在那之前打倒板持金發，所有存活者就能離開這座島。`, 'sys');
+    news(s, `板持金發帶著 4 名監察員守在分校，${n} 名兵士散在島上各區。${hm(s, s.hack.until)} 駭入效果就會失效——在那之前打倒板持金發，取得「程式解除碼」。`, 'sys');
     const p = P(s);
-    if (p.alive) { group(s); plog(s, `【緊急】${a.isP ? '你' : a.name} 駭入了系統！ 禁區全部解除了。${hm(s, s.hack.until)} 前到分校打倒板持金發，大家就能一起逃出去！`, 'g'); }
+    if (p.alive) { group(s); plog(s, `【緊急】${a.isP ? '你' : a.name} 駭入了系統！ 禁區全部解除了。${hm(s, s.hack.until)} 前到分校打倒板持金發，拿到「程式解除碼」，大家就能一起逃出去！`, 'g'); }
     const al = alive(s).filter(x => !x.isP);
     const rally = al.filter(joinsHackRally);
     if (rally.length) {
@@ -1730,6 +2117,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     if (P(s).alive) s.over = { type: 'escape', t: s.gt };
   }
   function hackExpire(s) {
+    if (s.noZones) { s.hack.over = true; return; }
     s.hack.over = true;
     const safe = shuffle(D.AREAS.map((_, i) => i).filter(i => !s.hack.saved.includes(i)));
     let drops = 0;
@@ -1755,6 +2143,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     if (P(s).alive) { group(s); plog(s, '【廣播】駭入時限到了，駭入效果失效。原本的禁區全部恢復！', 'r'); }
   }
   function relock(s) {
+    if (s.noZones) { s.relockAt = 0; return; }
     s.relockAt = 0; s.forb = s.hack.saved; s.shift = (s.shift || 0) + (s.gt - s.hack.start); s.hack.done = true;
     news(s, `禁區恢復了：${s.forb.map(i => D.AREAS[i].n).join(' ')}`, 'forb');
     enforceForb(s, s.forb);
@@ -1778,6 +2167,8 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     enforceForb(s, areas);
     if (p.alive) { group(s); plog(s, `【廣播】${hm(s)}，${areas.map(i => D.AREAS[i].n).join('、')} 成為禁止區域。天氣變成${weather(s).n}。`, 'y'); }
     if (R() < 0.6) { const ais = alive(s).filter(a => !a.isP); if (ais.length) chat(s, pick(ais).name, pick(D.CHAT.forb).replace('{a}', D.AREAS[pick(areas)].n)); }
+    if (s.presidentDeadStart && !s.dnPresident) presidentFalls(s); // 第一次禁區公告：總統病逝、大人全數撤離
+    maybeSpawnFake(s);
     checkEnd(s);
   }
 
@@ -1793,12 +2184,20 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       if (s.replyAt && s.replyAt < t) { t = s.replyAt; who = 'r'; }
       if (s.hack && !s.hack.over && s.hack.until < t) { t = s.hack.until; who = 'hx'; }
       if (s.relockAt && s.relockAt < t) { t = s.relockAt; who = 'rl'; }
+      if (s.eerie && s.eerie.i < DN_EERIE.length && s.eerie.at < t) { t = s.eerie.at; who = 'ee'; }
+      if (s.codeClock && !s.codeClock.used && !s.final) {
+        if (!s.codeClock.warned && s.codeClock.warnAt < t) { t = s.codeClock.warnAt; who = 'cw'; }
+        if (s.codeClock.alarmAt < t) { t = s.codeClock.alarmAt; who = 'ca'; }
+      }
       for (const a of s.st) if (a.alive && !a.isP && a.nextAct < t) { t = a.nextAct; who = a; }
       if (t > target || who === null) break;
       setClock(s, Math.max(s.gt, t));
       if (who === 'w') announce(s);
       else if (who === 'hx') hackExpire(s);
       else if (who === 'rl') relock(s);
+      else if (who === 'ee') dnEerie(s);
+      else if (who === 'cw') codeWarn(s);
+      else if (who === 'ca') codeAlarm(s);
       else if (who === 'c') aiChat(s);
       else if (who === 'r') { s.replyAt = 0; const ais = alive(s).filter(a => !a.isP); if (ais.length) chat(s, pick(ais).name, pick(D.CHAT.reply)); }
       else aiAct(s, who);
@@ -1847,8 +2246,8 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   function begin(s) { group(s); }
   function endRestIfAny(s) { const p = P(s); if (p.rest) cmdRestReturn(s); }
   function bagOperation(a, b) {
-    if (a.n === '子彈' && b?.k === 'WG') return '裝彈';
-    if (b && a.n === b.n && a.k === b.k && a.e === b.e && !isWeapon(a) && !isArmor(a)) return '堆疊';
+    if (isAmmo(a) && isGun(b)) return '裝彈';
+    if (b && a.n === b.n && a.k === b.k && a.e === b.e && ((!isWeapon(a) && !isArmor(a)) || a.n === '彈珠')) return '堆疊';
     return b ? '交換' : '移到';
   }
 
@@ -1856,7 +2255,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
     move(s, dest) {
       if (!ready(s)) return; endRestIfAny(s); begin(s);
       const p = P(s); if (dest === p.area) return plog(s, '你已經在這裡了。');
-      if (s.forb.includes(dest) || (dest === D.SCHOOL && !hackActive(s))) return plog(s, '那裡是禁止區域，不能進去！', 'r');
+      if (s.forb.includes(dest) || (dest === D.SCHOOL && !schoolOpen(s))) return plog(s, '那裡是禁止區域，不能進去！', 'r');
       moveTo(s, p, dest);
     },
     explore(s) { if (!ready(s)) return; endRestIfAny(s); begin(s); explore(s, P(s)); },
@@ -1870,7 +2269,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
         return plog(s, '請選兩個不同的欄位。');
       }
       if (j === 'weapon') {
-        if (a.n === '子彈') reloadGun(s, p, i, p.w);
+        if (isAmmo(a)) reloadGun(s, p, i, p.w);
         return;
       }
       const operation = bagOperation(a, b);
@@ -2001,8 +2400,11 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       if (!e.alive || e.area !== p.area) { s.pend = { type: 'res', eid: e.id, lines: [{ x: '對方已經不在這裡了……' }] }; return; }
       if (p.sta < staminaCost(s, COST.attack, p)) { s.pend = { type: 'res', eid: e.id, lines: [{ x: '耐力不足，舉不起武器……只好悄悄離開。', c: 'r' }] }; return; }
       if (e.tagP && !rengo(s)) { s.pend = { type: 'res', eid: e.id, lines: [{ x: `剛剛才跟 ${e.name} 交手過。對方下一步行動之前，無法再攻擊。（連鬥模式除外）`, c: 'y' }] }; return; }
+      if (e.fakeJinfa) e.hostile = true;
       s.pend = null; fight(s, p, e, { msg });
     },
+    writeName(s) { lightWrite(s, P(s)); }, // 夜神月（與測試角色）：在戰鬥畫面寫下對手的名字
+    directKill(s) { instaKill(s, P(s), 'direct'); }, // 直死之眼（志貴＝砍、兩儀＝刺；測試角色新都先生輪流）
     flee(s) { if (!s.pend) return; s.pend = null; begin(s); plog(s, '悄悄地離開了。'); },
     // 發現物品：'take' 拾取／'leave' 放棄／'swap:i' 丟掉背包第 i 格換這個（丟掉的留在原地）
     pick(s, choice) {
@@ -2026,7 +2428,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       }
       if (choice === 'take') {
         if (stow(p, it) < 0) { pd.full = true; return; } // 背包滿了 → 換成「丟掉哪個？」
-        s.pend = null; plog(s, `獲得了 ${it.n}。${pd.note || ''}`, 'g'); return;
+        s.pend = null; plog(s, `獲得了 ${it.n}。${pd.note || ''}`, 'g'); if (isCode(it)) plog(s, story('unlock.pickup.player'), 'g'); return;
       }
       if (typeof choice === 'string' && choice.startsWith('swap:')) {
         const i = +choice.slice(5), old = p.items[i]; if (!old) return;
@@ -2105,6 +2507,7 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
       if (swapIdx !== undefined && swapIdx >= 0) { dropped = p.items[swapIdx]; if (!dropped) return; p.items[swapIdx] = null; s.ground[p.area].push(dropped); }
       const it = takeFrom(v, src); stow(p, it); delete pd.swapFor;
       say(dropped ? `從 ${v.name} 身上奪走了 ${it.n}，${dropped.n} 棄置。` : `從 ${v.name} 身上奪走了 ${it.n}。`, 'g');
+      if (isCode(it)) say(story('unlock.pickup.player'), 'g');
       if (!lootOptions(v).length) { s.pend = null; plog(s, `${v.name} 身上已經沒有東西了。`); }
     },
     closePend(s) { if (s.pend && s.pend.type === 'item') return C.pick(s, 'leave'); s.pend = null; }
@@ -2153,8 +2556,9 @@ const FAST_REST_MULT = 1;                 // 快速遊玩的休息加倍已取�
   G.BR = {
     migrateItems,
     setPace: (v, d) => { PACE = v; if (d) DMG_PACE = d; },
-    setTune: o => { if (o.PACE) PACE = o.PACE; if (o.DMG_PACE) DMG_PACE = o.DMG_PACE; if (o.LATE_AGG) LATE_AGG = o.LATE_AGG; if (o.END_AGG) END_AGG = o.END_AGG; if (o.LATE_EX) LATE_EX = o.LATE_EX; if (o.LATE_INT) LATE_INT = o.LATE_INT; if (o.FIND_LATE) FIND_LATE = o.FIND_LATE; if (o.FIND_END) FIND_END = o.FIND_END; }, checkEnd, HACK_WINDOW, HACK_TIME, doHack, findChance, chkpnt, chkpnt2, NPC_SPEC, hackChance, hasLaptop, hackActive, D, MIN, WAVE, COST, MINREST, DIFF, newGame, advance, tick, C, clock, hm, full, alive, inArea, nextExp, safeAreas, nextWaveAreas,
-    waveTime, lootOptions, wname, wkind, ATKNAME, KILLV, restGain, restRate, P, isFood, isPoisonTool, isLethalFood, isUncheckableFood, shopKeepsPoison, _triggerHack: triggerHack, CLOCK_K, HOUR_FAIL_MINUTES, hourWindow, skyBand, areaDesc, SKY_BANDS, passiveRegen, REGEN_STA, REGEN_HP, REST_STA, REST_HP, FAST_REST_MULT, isPoisonableFood, poisonInspect, DIG_POOL, hasBRMap, isNoteArea, noteHintText, _randomPoolItem: randomPoolItem, isWeapon, isArmor, directEquipPlan, canUseFound, power, freeSlot,
+    setTune: o => { if (o.PACE) PACE = o.PACE; if (o.BOW_ATT !== undefined) BOW_ATT = o.BOW_ATT; if (o.DMG_PACE) DMG_PACE = o.DMG_PACE; if (o.LATE_AGG) LATE_AGG = o.LATE_AGG; if (o.END_AGG) END_AGG = o.END_AGG; if (o.LATE_EX) LATE_EX = o.LATE_EX; if (o.LATE_INT) LATE_INT = o.LATE_INT; if (o.FIND_LATE) FIND_LATE = o.FIND_LATE; if (o.FIND_END) FIND_END = o.FIND_END; }, checkEnd, HACK_WINDOW, HACK_TIME, doHack, findChance, chkpnt, chkpnt2, NPC_SPEC, hackChance, hasLaptop, hackActive, D, MIN, WAVE, COST, MINREST, DIFF, newGame, advance, tick, C, clock, hm, full, alive, inArea, nextExp, safeAreas, nextWaveAreas,
+    waveTime, lootOptions, wname, wkind, ATKNAME, KILLV, restGain, restRate, P, isFood, isPoisonTool, isLethalFood, isUncheckableFood, shopKeepsPoison, _triggerHack: triggerHack, _useDeathNote: useDeathNote, _lightWrite: lightWrite, _instaKill: instaKill, _encounter: encounter, coupCause, coupJoke, lightPraise, _presidentRumor: presidentRumor, itemNote, DIRECT_CHARS, DIRECT_KNIFE, isGun, isBow, isAmmo, ammoOf, profOf, BOW_BREAK, LIGHT_NOTE, _dnRoll: dnRoll, CLOCK_K, HOUR_FAIL_MINUTES, hourWindow, skyBand, areaDesc, SKY_BANDS, passiveRegen, REGEN_STA, REGEN_HP, REST_STA, REST_HP, FAST_REST_MULT, isPoisonableFood, poisonInspect, DIG_POOL, hasBRMap, isNoteArea, noteHintText, _randomPoolItem: randomPoolItem, isWeapon, isArmor, directEquipPlan, canUseFound, power, freeSlot,
+    schoolOpen, story, CODE_NAME, CODE_ALARM_MIN, CODE_WARN_MIN, clockCn, _presidentFalls: presidentFalls, _onTeacherDown: onTeacherDown, maybeSpawnFake, _die: die, _useItem: useItem, isCode,
     setRng: f => { R = f; }, winnerRecord, _mkItem: mkItem, _pickupNew: pickupNew, SEAT, seatCls, seatNo, fastPlayOn, setFastPlay, FAST_PLAY_MINUTES, staminaCost, moveCostRange, bagOperation, duelItems, shopUseCount, battleWaitingOpponent, rengo, RENGO_AT, mulberry, _fight: fight, _strike: strike, _wantAttack: wantAttack, _aiRengo: aiRengo, _aiShop: aiShop, shopOpen, canCheckPoison, wkind, isRanged, pcOf
   };
   if (typeof module !== 'undefined') module.exports = G.BR;

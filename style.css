@@ -44,6 +44,7 @@ table.t tr:first-child>th,.hd{background:#003;color:#fff;font-weight:bold;white-
 .por{display:inline-flex;align-items:center;justify-content:center;border:1px solid #888;border-radius:3px;vertical-align:middle;line-height:1}
 .por.s{width:28px;height:28px;font-size:20px}.por.m{width:54px;height:60px;font-size:40px}.por.l{width:72px;height:80px;font-size:54px}
 .dead .por{filter:grayscale(1) brightness(.5)}
+.dead .por.deadimg{filter:none} /* 已有黑白死亡版的頭像（DEAD_PORTRAITS）不再疊加變灰 */
 .cmd .row{display:flex;align-items:center;gap:4px;margin:7px 0}
 .cmd .row label{display:flex;align-items:center;gap:3px;white-space:nowrap}
 .cmd select{width:150px;max-width:150px}
@@ -240,3 +241,4 @@ button.map-target:hover,button.map-target:focus-visible,button.map-target[aria-p
 .map-items{margin:6px 0}
 .map-items td.l{text-align:left}
 .map-items th{text-align:left}
+.br-ending .long{text-align:left;max-width:34em;margin:.35em auto}

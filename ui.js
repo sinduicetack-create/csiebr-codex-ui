@@ -19,14 +19,24 @@
 
   const FACE = n => `${O}face/${n}.jpg`;
   function npcFace(a) { const k = Object.keys(D.NPC_ICONS).find(x => a.name.includes(x)); return D.NPC_ICONS[k || '金發']; }
-  function porImg(src, size, alt) { return `<span class="por ${size} im"><img src="${src}" alt="${esc(alt || '')}" loading="lazy" decoding="async"></span>`; }
+  // 死亡用黑白頭像（t571u）：D.DEAD_PORTRAITS 有登錄的頭像，角色死亡時換成 _dead 版；沒登錄的維持原圖（戰鬥畫面另有 CSS 變灰）
+  const deadSrc = (src, dead) => (dead && (D.DEAD_PORTRAITS || {})[src]) || src;
+  function porImg(src, size, alt, dead) { const s2 = deadSrc(src, dead); return `<span class="por ${size} im${s2 !== src ? ' deadimg' : ''}"><img src="${s2}" alt="${esc(alt || '')}" loading="lazy" decoding="async"></span>`; }
+  // 彩蛋頭像：夜神月（a.light）→ LIGHT_PORTRAIT；直死角色（a.direct）與測試角色新都先生（a.testProfile）→ EGG_PORTRAITS[姓名]（只限玩家本人）
+  function eggPortrait(a) {
+    if (a.light) return D.LIGHT_PORTRAIT || null;
+    if (a.isP && (a.direct || a.testProfile)) return (D.EGG_PORTRAITS || {})[a.name] || null;
+    return null;
+  }
   function por(a, size) {
-    if (a.npc) return porImg(FACE(npcFace(a)), size, a.name);
+    const dead = a.alive === false; // 已死亡：有黑白版的頭像一律改用黑白版（含玩家自己的死亡畫面）
+    if (a.npc) return porImg(FACE(npcFace(a)), size, a.name, dead);
+    if (a.light || a.direct || a.testProfile) { const ep = eggPortrait(a); if (ep) return porImg(ep, size, a.name, dead); if (a.light) return `<span class="por ${size} th noimg" title="${esc(a.name)}">${esc(a.name.slice(0, size === 's' ? 1 : 4))}</span>`; } // 彩蛋頭像：見 eggPortrait
     const th = a.th && D.TOUHOU.find(c => c.id === a.th);
-    if (th && th.img) return `<span class="por ${size} th${th.img === 'blink' ? ' blink' : ''}"><img src="assets/th/${th.id}.webp" alt="${esc(a.name)}" loading="lazy" decoding="async"></span>`;
+    if (th && th.img) { const src = `assets/th/${th.id}.webp`, s2 = deadSrc(src, dead); return `<span class="por ${size} th${th.img === 'blink' ? ' blink' : ''}${s2 !== src ? ' deadimg' : ''}"><img src="${s2}" alt="${esc(a.name)}" loading="lazy" decoding="async"></span>`; }
     if (th) return `<span class="por ${size} th noimg" title="${esc(a.name)}">${esc(a.name.slice(0, size === 's' ? 1 : 4))}</span>`;
     const L = D.ICONS[a.sex] || D.ICONS.M;
-    return porImg(FACE(L[(a.por || 0) % L.length]), size, a.name);
+    return porImg(FACE(L[(a.por || 0) % L.length]), size, a.name, dead);
   }
   function nav() {
     const g = S && !S.over ? ' | <a href="#" data-go="game">回到遊戲</a>' : '';
@@ -42,6 +52,7 @@
 
   // ---------------- 速度列 ----------------
   function upcomingForbidden() {
+    if (S.noZones) return { areas: [], time: Infinity, restoring: false };
     if (B.hackActive(S) || S.relockAt) {
       return { areas: S.hack.saved || [], time: S.relockAt || S.hack.until, restoring: true };
     }
@@ -62,9 +73,10 @@
     if (!S) return '';
     const sp = [1, 5, 20, 60].map(x => `<button data-speed="${x}" class="${S.speed === x ? 'on' : ''}">${x}x</button>`).join('');
     const wt = B.waveTime(S, S.wave);
-    let info = S.wave < S.sched.length ? `下次禁區 <span class="y" data-wave>${B.clock(S, wt).slice(0, 5)}（剩 ${mmss((wt - S.gt) / S.speed)} 實際時間）</span>` : '全島已成禁區';
+    let info = S.noZones ? '<span class="g">禁止區域已全部解除</span>' : S.wave < S.sched.length ? `下次禁區 <span class="y" data-wave>${B.clock(S, wt).slice(0, 5)}（剩 ${mmss((wt - S.gt) / S.speed)} 實際時間）</span>` : '全島已成禁區';
     if (B.hackActive(S)) info = `<span class="g">⚠ 系統已被駭入！禁區解除中，討伐老師剩 <span data-hack>${mmss((S.hack.until - S.gt) / S.speed)}</span></span>`;
     else if (S.relockAt) info = `<span class="r">禁區即將恢復！ ${B.clock(S, S.relockAt).slice(0, 5)}</span>`;
+    if (S.codeClock && !S.codeClock.used && !S.final) info += ` <span class="r">政府安全警報倒數 <span data-code-alarm>${mmss((S.codeClock.alarmAt - S.gt) / S.speed)}</span></span>`;
     const fast = B.fastPlayOn(S);
     info += ` <span class="fast-play" data-fast-info ${fast ? '' : 'hidden'}>快速遊玩中（剩 <span data-fast-time>${fast ? mmss((S.fastPlay.until - S.gt) / S.speed) : ''}</span>）</span>`;
     return `<div class="bar">時間速度：${sp}<button data-act="pause">${S.paused ? '▶ 繼續' : '⏸ 暫停'}</button>
@@ -81,7 +93,7 @@
     if (p.hp < p.mhp * 0.25) t += ' <span class="r">瀕死</span>';
     return t;
   }
-  const PROF_LBL = { 毆: '毆', 斬: '劍', 槍: '槍', 投: '投', 爆: '爆' };
+  const PROF_LBL = { 毆: '毆', 斬: '劍', 槍: '槍', 弓: '弓', 投: '投', 爆: '爆' };
   const PROF_ORDER = ['毆', '槍', '斬', '投', '爆'];
   function dateLine() {
     const d0 = new Date(S.created || Date.now());
@@ -122,7 +134,7 @@
     if (hackBatteries.includes(item.n)) return quickButton('use-item', i, '充電');
     const slot = B.isWeapon(item) ? '武器' : armorSlot[item.k];
     const worn = B.isWeapon(item) ? p.w : p.eq[item.k];
-    const label = slot ? `${worn ? '換裝' : '裝備'} · ${slot}` : B.isFood(item) ? '食用' : item.n === '子彈' ? '裝彈' : '使用';
+    const label = slot ? `${worn ? '換裝' : '裝備'} · ${slot}` : B.isFood(item) ? '食用' : B.isAmmo(item) ? '裝彈' : '使用';
     const hint = worn ? `目前：${worn.n}，效 ${worn.e}／${dlabel(worn.d)}。舊裝會放回這一格。` : '';
     return quickButton('use-item', i, label, false, hint);
   }
@@ -134,7 +146,10 @@
     ['BR地圖', '腕欄飾品（與毒物判定指南共用腕欄，只能戴一個）。佩戴後，在地圖頁把滑鼠移到地區上（手機則點選地區），就能看到該區的探索・挖掘品。'],
     ['★月影翩翩吸運符★', '飾品。必須佩戴在飾品欄，使用御神籤才會必定抽到大吉。'],
     ['磨刀石', '使用時手上須裝備劍系武器。攻擊力 +5、有限耐久 +5，並獲得 1 點經驗。'],
-    ['■DeathNote■', '寫下隨機一名其他角色的名字。若對方還活著，就會死亡；若對方已死，這本筆記也會消耗。每局探索最多出現三本。'],
+    ['■DeathNote■', B.story('dn.item.note')],
+    ['★DeathNote★', B.story('star.note.desc')],
+    [B.LIGHT_NOTE, B.story('light.note.desc')],
+    ['蘋果', B.story('apple.note')],
     ['輕油', '合成用道具。不能食用。'],
     ['汽油', '合成用道具。不能食用。'],
     ['肥料', '食用回復 10 耐力。也可用於合成。'],
@@ -159,6 +174,7 @@
       if (item.k === 'DB' && item.start) notes.push('這件開局防具不能用針線包修補。');
     }
     if (item.n === '毒物判定指南' && item.k === 'DA') notes.push('佩戴後可使用「特殊 → 檢查毒物」，一般消耗 30 耐力，快速遊玩時消耗 15。');
+    if (item.n === '程式解除碼') notes.push(B.story('item.code.note'));
     if (item.n === '攜行用腰包' && item.k === 'DO') notes.push('佩戴後所持品增加 4 格，總共可放 10 格。腰包損壞時，放不回原有 6 格的物品會掉在地上。');
     if (showPoisonCheck && B.isUncheckableFood(item)) {
       notes.push('驗毒結果：無法驗。這種東西不像能判定的食物。');
@@ -207,7 +223,7 @@
     if (!item || item !== bagSelection.item) return '';
     const targets = p.items.map((target, i) => i === bagSelection.slot ? '' :
       quickButton('bag-place', i, `${B.bagOperation(item, target)} ${i + 1}．${target?.n || '空格'}`));
-    if (item.n === '子彈' && p.w?.k === 'WG') targets.unshift(quickButton('bag-place', 'weapon', `裝彈．手上 ${p.w.n}`, true));
+    if (B.isAmmo(item) && B.isGun(p.w) && item.n === B.ammoOf(p.w)) targets.unshift(quickButton('bag-place', 'weapon', `裝彈．手上 ${p.w.n}`, true));
     return `<div class="bag-organizer"><strong>整理 ${esc(item.n)}</strong>
       <div class="touch-actions">${targets.join('')}${quickButton('bag-cancel', '', '取消')}</div></div>`;
   }
@@ -233,7 +249,7 @@
       <tr><th>受傷部位</th><td colspan="2" class="${p.inj.length ? 'r' : ''}">${p.inj.length ? p.inj.join(' ') : '無'}</td></tr>
       <tr><th>攻擊力</th><td>${p.att}+${w ? w.e : 0}</td><th>耐 力</th><td>${p.sta}/${p.msta}</td><td colspan="4">${bar('b-sta', p.sta, p.msta)}</td></tr>
       <tr><th>防禦力</th><td>${p.def}+${arm}</td><th>體 力</th><td>${p.hp}/${p.mhp}</td><td colspan="4">${bar('b-hp', p.hp, p.mhp)}</td></tr>
-      <tr${canUse && w?.k === 'WG' ? ' data-bag-target="weapon"' : ''}><th>武　器</th><td colspan="4">${w ? esc(w.n) : '空手'}</td><td colspan="2">${w ? w.e : 0}</td><td>${w ? (w.k === 'WG' ? `彈${w.d}/${w.mag || 6}` : dlabel(w.d)) : '∞'}</td></tr>
+      <tr${canUse && B.isGun(w) ? ' data-bag-target="weapon"' : ''}><th>武　器</th><td colspan="4">${w ? esc(w.n) : '空手'}</td><td colspan="2">${w ? w.e : 0}</td><td>${w ? (B.isGun(w) ? `彈${w.d}/${w.mag || 6}` : dlabel(w.d)) : '∞'}</td></tr>
       <tr><th>防　具</th><td colspan="4">${db ? itemName(db, 'DB') : '無'}</td><td colspan="2">${db ? db.e : 0}</td><td>${db ? dlabel(db.d) : '-'}</td></tr>
       <tr><th>基本方針</th><td>${D.BASIC_POL[p.pol].n}</td><th>熟練值</th><td colspan="5">${prof}</td></tr>
       <tr><th>應戰方針</th><td>${D.BATTLE_POL[p.bpol].n}</td>${corpse ? `<th>殺害人數</th><td class="r">${p.kills}</td>` : `<th>連鬥倒數</th><td>${B.rengo(S) ? '<span class="r">連鬥中</span>' : '未連鬥'}</td>`}<th>社團</th><td>${p.club}</td><th>資金</th><td>${p.money} 圓</td></tr>
@@ -246,7 +262,7 @@
 
   // ---------------- 指令區 ----------------
   function areaOptions(p) {
-    const hack = B.hackActive(S);
+    const hack = B.schoolOpen(S);
     const { areas, restoring } = upcomingForbidden();
     return D.AREAS.map((a, i) => {
       if (i !== p.area && (S.forb.includes(i) || (i === D.SCHOOL && !hack))) return '';
@@ -262,7 +278,7 @@
 
   function hackControls(p) {
     if (S.hackDone) {
-      const summary = B.hackActive(S) ? '禁區已解除。請在駭入失效前到分校打倒板持金發。' : '本局已發動過駭入。';
+      const summary = B.hackActive(S) ? '禁區已解除。請在駭入失效前到分校打倒板持金發，取得「程式解除碼」。' : '本局已發動過駭入。';
       return `<div class="hack-controls"><strong>駭入系統</strong><div>${summary}</div></div>`;
     }
 
@@ -301,7 +317,7 @@
     if (atShop) sp.push(['shop', '福利社']);
     if (B.canCheckPoison(p)) sp.push(['poisoncheck', '檢查毒物']);
     const group = (label, action, options) => `<div class="quick-group"><div class="quick-label">${label}</div><div class="quick-actions">${options.map(([value, name]) => quickButton(action, value, name)).join('')}</div></div>`;
-    const canExplore = p.area !== D.SCHOOL || B.hackActive(S);
+    const canExplore = p.area !== D.SCHOOL || B.schoolOpen(S);
     const radarReady = p.radarReady ? '<div class="g small">雷達已就緒。</div>' : '';
     return `${canExplore ? quickButton('explore-here', '', '原地探索', true) : ''}${radarReady}
       <div class="row quick-move"><select id="s_move" aria-label="移動目的地"><option value="">選擇目的地</option>${areaOptions(p)}</select>${quickButton('move-to', '', '移動')}</div>
@@ -392,14 +408,15 @@
   }
 
   // ---------------- 紀錄 / 頻道 ----------------
+  const nl = x => String(x).replace(/\n/g, '<br>'); // STORY 文字裡的換行（紀錄／進行狀況／公頻／戰鬥紀錄）
   function logPanel() {
     const groups = new Map();
     for (const l of S.log) { if (!groups.has(l.g)) groups.set(l.g, []); groups.get(l.g).push(l); }
     const gs = [...groups.values()].reverse().slice(0, 25);
-    return gs.map((g, i) => `<div class="${i === 0 ? 'g0' : 'gx'}"><span class="t">${B.clock(S, g[0].t)}</span><br>${g.map(l => `<span class="${l.c || ''}">${l.x}</span>`).join('<br>')}</div>`).join('');
+    return gs.map((g, i) => `<div class="${i === 0 ? 'g0' : 'gx'}"><span class="t">${B.clock(S, g[0].t)}</span><br>${g.map(l => `<span class="${l.c || ''}">${nl(l.x)}</span>`).join('<br>')}</div>`).join('');
   }
   function chatPanel() {
-    return S.chat.slice().reverse().slice(0, 40).map(c => `<div class="c ${c.me ? 'me' : ''}"><span class="n">${B.hm(S, c.t)} ${esc(c.n)}</span><br><span class="x">「${esc(c.m)}」</span></div>`).join('') || '<div class="small">（還沒有人說話）</div>';
+    return S.chat.slice().reverse().slice(0, 40).map(c => `<div class="c ${c.me ? 'me' : ''}"><span class="n">${B.hm(S, c.t)} ${esc(c.n)}</span><br><span class="x">「${nl(esc(c.m))}」</span></div>`).join('') || '<div class="small">（還沒有人說話）</div>';
   }
 
   function msgBox() {
@@ -426,7 +443,7 @@
     if (typeof it.poisonChecked === 'boolean') return it.poisonChecked ? ' <span class="r">〔聞起來不對勁〕</span>' : ' <span class="g">〔看起來沒有問題〕</span>';
     return '';
   }
-  const itLine = (it, key, check = false) => `${itemName(it, key, check)} <span class="small">效${it.e} ${it.k === 'WG' ? '彈' : '數'}${dlabel(it.d)} ${D.KIND_LABEL[it.k] || ''}</span>${check ? poisonBadge(it) : ''}`;
+  const itLine = (it, key, check = false) => `${itemName(it, key, check)} <span class="small">效${it.e} ${B.isGun(it) ? '彈' : '數'}${dlabel(it.d)} ${D.KIND_LABEL[it.k] || ''}</span>${check ? poisonBadge(it) : ''}`;
   // BR1.19 ITEMGET 後的處理畫面：「要如何處理這個道具？」捨棄／撿；放不下時「丟掉哪個？」
   function directEquipButton(p, item, action, value) {
     const plan = B.directEquipPlan(p, item);
@@ -474,7 +491,7 @@
     let cmd = '';
     if (pd.duel) {
       const k = B.wkind(p), { turn, count, support } = pd.duel;
-      const items = B.duelItems(p).map(i => quickButton('battle', 'item:' + i, p.items[i].n === '子彈' ? '裝彈' : `使用 ${p.items[i].n}`)).join('');
+      const items = B.duelItems(p).map(i => quickButton('battle', 'item:' + i, B.isAmmo(p.items[i]) ? '裝彈' : `使用 ${p.items[i].n}`)).join('');
       cmd = `<div class="q">第 ${turn} 回合</div>
         <div class="small">決鬥期間暫停島上時間。使用道具或防禦時，對方會出手。</div>
         <div class="duel-support"><b>聲援 ${count} 人</b>　傷害 +${support * 4}%／對手命中 −${support * 3} 個百分點</div>
@@ -489,6 +506,9 @@
         <label for="bmsg">訊息</label><input type="text" id="bmsg" maxlength="30" style="width:100%">
         <div class="quick-actions">
           ${quickButton('battle', 'attack', `${B.ATKNAME[k]}（${PROF_LBL[k]}:${p.prof[k]}）`, true)}
+          ${p.light || p.testProfile ? quickButton('battle', 'write', B.story('light.btn')) : ''}
+          ${p.direct || p.testProfile ? quickButton('battle', 'direct', B.story('direct.btn')) : ''}
+          
           ${quickButton('battle', 'leave', '逃跑')}
         </div><div class="battle-availability y" data-battle-availability></div>`;
     } else if (pd.type === 'loot' || pd.type === 'corpse') {
@@ -515,8 +535,8 @@
         <div class="mid">VS<br>姓名<br>體力<br>武器</div>
         <div class="${e.alive ? '' : 'dead'}">${por(e, 'l')}<br>${e.npc ? '政府' : `${clsOf(e)} ${sexno(e)}`}<br><b>${esc(e.name)}</b><br>${pd.duel ? `${e.hp} / ${e.mhp}<progress aria-label="對手體力" value="${e.hp}" max="${e.mhp}"></progress>` : `${condText(e)}<br>`}${esc(B.wname(e))}</div>
       </div>${pd.type === 'loot' || pd.type === 'corpse' ? lootVitals(p, pd.lastMeal) : ''}</div></div><div class="box cmd"><div class="cap">指令</div><div class="in">${cmd}</div></div></div>
-      <div class="grid-bot b2"><div class="box"><div class="cap">紀錄</div><div class="in log" style="height:auto;min-height:140px">${pd.lines.filter(l => l.c !== 'm').map(l => `<div class="${l.c === 'hd' ? 'hd2' : l.c || ''}">${l.x}</div>`).join('')}</div></div>
-      <div class="box"><div class="cap">訊息</div><div class="in log" style="height:auto;min-height:140px">${pd.lines.filter(l => l.c === 'm').map(l => `<div class="m">${l.x}</div>`).join('') || ''}</div></div></div></div>`;
+      <div class="grid-bot b2"><div class="box"><div class="cap">紀錄</div><div class="in log" style="height:auto;min-height:140px">${pd.lines.filter(l => l.c !== 'm').map(l => `<div class="${l.c === 'hd' ? 'hd2' : l.c || ''}">${nl(l.x)}</div>`).join('')}</div></div>
+      <div class="box"><div class="cap">訊息</div><div class="in log" style="height:auto;min-height:140px">${pd.lines.filter(l => l.c === 'm').map(l => `<div class="m">${nl(l.x)}</div>`).join('') || ''}</div></div></div></div>`;
   }
 
   // ---------------- 其他頁面 ----------------
@@ -545,6 +565,18 @@
       <div class="btns"><button data-go="front">返回首頁</button></div></div>`;
   }
   function porPreview(sex, i) { const L = D.ICONS[sex]; return porImg(FACE(L[i % L.length]), 'l', `${sex === 'M' ? '男子' : '女子'}${i + 1}番`); }
+  // 轉校手續的頭像預覽：輸入的姓名剛好是彩蛋角色時，直接顯示該角色頭像；否則顯示選到的男女圖示
+  function eggPreviewSrc(fam, giv) {
+    const n = String(fam || '').trim() + String(giv || '').trim();
+    if (n === '夜神月') return D.LIGHT_PORTRAIT || null;
+    return (D.EGG_PORTRAITS || {})[n] || null;
+  }
+  function previewHtml(sex, i, fam, giv) { const src = eggPreviewSrc(fam, giv); return src ? porImg(src, 'l', String(fam || '').trim() + String(giv || '').trim()) : porPreview(sex, i); }
+  function refreshPreview() {
+    const el = document.getElementById('porprev'); if (!el) return;
+    const f = document.getElementById('r_fam'), g = document.getElementById('r_giv');
+    el.innerHTML = previewHtml((reg && reg.sex) || 'M', (reg && reg.por) || 0, f ? f.value : (reg && reg.fam), g ? g.value : (reg && reg.giv));
+  }
   function registerView() {
     const sex = (reg && reg.sex) || 'M', pi = (reg && reg.por) || 0;
     const opts = ['M', 'F'].map(sx => D.ICONS[sx].map((_, i) => `<option value="${sx}:${i}" ${sx === sex && i === pi ? 'selected' : ''}>${sx === 'M' ? '男子' : '女子'}${i + 1}番</option>`).join('')).join('');
@@ -555,7 +587,7 @@
         <div>姓：<input type="text" id="r_fam" maxlength="4" value="${esc(reg && reg.fam || '')}"></div>
         <div>名：<input type="text" id="r_giv" maxlength="4" value="${esc(reg && reg.giv || '')}"></div>
         <div class="small">(姓跟名各只能最多全形 4 個字)</div>
-        <div id="porprev" style="margin:8px 0">${porPreview(sex, pi)}</div>
+        <div id="porprev" style="margin:8px 0">${previewHtml(sex, pi, reg && reg.fam, reg && reg.giv)}</div>
         <div>性別與圖示：<select id="r_sexpor">${opts}</select></div>
         <div><label for="r_club">你想起……你原本隸屬於某個社團（可選）</label><br>
           <select id="r_club"><option value="">由遊戲隨機分配</option>${D.CLUBS.map(c => `<option value="${esc(c.n)}">${esc(c.n)}</option>`).join('')}</select></div>
@@ -632,7 +664,7 @@
     if (!S) return `<div class="map-destination"><strong>${esc(area.n)}（${area.c}）</strong><span>${esc(area.f)}</span></div>${mapItemsHtml(mapDestination)}`;
     const { areas, time } = upcomingForbidden();
     const here = P().area === mapDestination;
-    const closed = S.forb.includes(mapDestination) || (mapDestination === D.SCHOOL && !B.hackActive(S) && !here);
+    const closed = S.forb.includes(mapDestination) || (mapDestination === D.SCHOOL && !B.schoolOpen(S) && !here);
     const upcoming = !closed && areas.includes(mapDestination) && Number.isFinite(time);
     const status = closed ? '禁止進入' : upcoming ? `${B.clock(S, time).slice(0, 5)} 將成為禁區` : '可前往';
     const [minCost, maxCost] = B.moveCostRange(P()).map(cost => B.staminaCost(S, cost, P()));
@@ -684,9 +716,14 @@
       ['道具與合成', '浮動提示顯示效果、天氣修正與配方，合成可預填材料。新增或補完死亡筆記、清屍通緝令、軍用雷達、食神料理、釘棍棒、磨刀石及天使、天兵的氣息。'],
       ['探索與補給', '探索找到新物品或觸發事件可獲得經驗。玩家開局資金調為 5000 元，福利社販售毒物判定指南和攜行用腰包，診療所及消防局可探索到解毒劑。'],
       ['驗毒與換裝', '烹飪社、茶道社或佩戴指南可查看逐格驗毒結果。所有食物都會檢查，少數特殊物品無法驗。有毒道具合併後會影響整疊。探索和搜屍均可直接裝備，防禦較高的防具會醒目標示。'],
-      ['駭入與結局', '駭入面板顯示材料、電量及成功率，資訊社同學會主動準備，政府方撤離後留下裝備。一般優勝依本局戰況變化，「進行狀況」的老師台詞也會隨局勢改變。']
+      ['駭入與結局', '駭入面板顯示材料、電量及成功率，資訊社同學會主動準備，政府方撤離後留下裝備。一般優勝依本局戰況變化，「進行狀況」的老師台詞也會隨局勢改變。'],
+      ['程式解除碼與新結局', '打倒板持金發後要拿著「程式解除碼」按使用才會逃脫，6 小時（遊戲顯示）內沒人使用就是安全警報。新增黑暗結局、政策改變、蠅之王，以及假金發與假解除碼。死亡筆記本與總統病逝事件會改變局勢。'],
+      ['弓與彩蛋', '新增弓系武器（彈弓、練習用弓、十字弓、長弓、複合弓）、彈珠、箭矢與軍用小刀。彩蛋角色：夜神月、直死之眼（七夜／遠野志貴、兩儀式／織）、幻想鄉同學。說明書補上武器一覽、完整合成表與彩蛋。']
     ];
     const L = [
+      ['SOLO 2.0', '劇情與機制大更新：程式解除碼流程（打倒真・金發取得解除碼，使用才逃脫，6 小時倒數）、安全警報／黑暗結局／政策改變／蠅之王／夜神月專屬結局、假金發與假解除碼、死亡筆記本事件與總統病逝；新增弓系武器五種、彈珠、箭矢、軍用小刀；彩蛋角色夜神月（寫名字）與直死之眼；彩蛋角色專屬頭像；大量口上與結局文字由 Joy 改寫；說明書全面校對，加入武器一覽、完整合成表與彩蛋說明。' +
+        // TODO Joy：下面這句是風格建議，請自行調整或刪除
+        '本作與其說是還原原版，更像是在台大 BR 的框架上，創造屬於我這一代人的梗。'],
       ['SOLO 1.9', '圖改用原版檔案：狀態心電圖用 BR1.19 的 fine／caution／danger／dead／poison 原動畫（逐格轉成 GIF）、受傷部位圖、數值條、BR 月桂背景；你的頭像改用 BR1.19 學生頭像（男子／女子 1～21番），板持金發與監察員、兵士、林田也用原版頭像；地圖換成原站格子底圖與 DANGER／CAUTION 標示，山岳地帶、寺院、燈塔的座標改回原版。節奏：開場不再半小時死一半，一局大多在 22:30～23:00 才分出勝負；終盤電腦同學保留個性（躲的還是躲、守的還是守），不會一起衝著你來；最後一區時間快到時大家才會被迫動手，剩 10 人以下電腦同學之間會連鬥追擊。'],
       ['SOLO 1.8', '撿東西照 BR1.19：探索發現物品時先問「拾取／放棄」；背包滿了選一樣丟掉來換（丟掉的留在原地），或放棄新的；子彈、磨刀石等同樣的東西自動疊在一起。屍體可以一樣一樣拿（含武器、防具），拿到選「離開」為止，滿了一樣可以選交換。優勝者履歷照原站：電腦同學優勝、別人的駭客勝利也會記（你死後旁觀到的也算），流局不記；你自己的優勝有 ★，可以在優勝畫面寫勝利宣言。'],
       ['SOLO 1.7', '原汁原味校正：地名改回原站寫法（消防局、旅館遺跡、山岳地帶）；開局改為麵包×2、水×2、隨機一份武器（特殊物品也算）、制服／水手服 5/30（不能用針線包補）；拿掉繃帶、急救箱；捕獸夾 65/1；任何社團都能駭入（資訊社 1/4、其他 1/9）；政府方 NPC 換上原站共筆記載的裝備（氫粒子水槍、A式／B式突擊步槍、高級軍服…）；座號改回「3年A班 女子N號」；首頁、生存者一覽、優勝者履歷、進行狀況照原站版面；轉校手續與開場用 BR1.19 原文。'],
@@ -762,7 +799,7 @@
     const all = sub === 'allnews';
     const events = S.news.filter(newsMatches);
     const feed = events.reverse().slice(0, all ? undefined : 60)
-      .map(n => `<li class="${n.c}">${B.hm(S, n.t)}、 ${n.x}</li>`).join('');
+      .map(n => `<li class="${n.c}">${B.hm(S, n.t)}、 ${nl(n.x)}</li>`).join('');
     const filters = [['all','全部'], ['broadcast','廣播'], ['death','死亡'], ['hack','駭入']].map(([id, label]) =>
       `<button type="button" class="quick-btn" data-act="news-filter" data-value="${id}" aria-pressed="${newsFilter === id}">${label}</button>`).join('');
     return `<div class="wrap"><h1 class="ttl">進行狀況</h1>${nav()}${localForbiddenWarning()}<div class="page">
@@ -775,11 +812,11 @@
   }
   // 原站 winner.cgi：毆系／劍系／槍系／投系／爆系優勝、解除程式；欄位 回／優勝者名／Version 版本／流水號／Time／生存之道
   function winnersView() {
-    const TABS = [['毆', '毆系優勝'], ['斬', '劍系優勝'], ['槍', '槍系優勝'], ['投', '投系優勝'], ['爆', '爆系優勝'], ['hack', '解除程式']];
+    const TABS = [['毆', '毆系優勝'], ['斬', '劍系優勝'], ['槍', '槍系優勝'], ['弓', '弓系優勝'], ['投', '投系優勝'], ['爆', '爆系優勝'], ['hack', '解除程式']];
     const tab = winTab || 'all';
     const hs = meta.history.slice().reverse().filter(h => tab === 'all' || (tab === 'hack' ? h.type === 'escape' : h.type !== 'escape' && (h.wk || '毆') === tab));
     const mine = h => h.mine !== false; // 舊紀錄只有你自己的優勝
-    const rows = hs.map(h => `<tr class="${mine(h) ? 'me' : ''}"><td>${h.round}</td><td>${mine(h) ? '<span class="y">★</span> ' : ''}${esc(h.name)}${h.seat ? `<br><span class="small">${esc(h.seat)}</span>` : ''}${h.type === 'escape' ? ' <span class="g small">(解除程式)</span>' : ''}${mine(h) ? ' <span class="y small">（你）</span>' : ''}</td><td>中文V0.9 SOLO</td><td>${h.diff}</td><td>${h.kills ?? '-'}</td><td>${h.date} ${h.time}</td><td>${esc(h.motto)}</td></tr>`).join('');
+    const rows = hs.map(h => `<tr class="${mine(h) ? 'me' : ''}"><td>${h.round}</td><td>${mine(h) ? '<span class="y">★</span> ' : ''}${esc(h.name)}${h.seat ? `<br><span class="small">${esc(h.seat)}</span>` : ''}${h.type === 'escape' ? ' <span class="g small">(解除程式)</span>' : ''}${h.ending === 'dark' ? ' <span class="r small">(黑暗結局)</span>' : ''}${h.ending === 'light' ? ' <span class="r small">(夜神月)</span>' : ''}${h.ending === 'coup' ? ' <span class="r small">(政策改變)</span>' : ''}${h.ending === 'void' ? ' <span class="r small">(空無一人的空虛)</span>' : ''}${mine(h) ? ' <span class="y small">（你）</span>' : ''}</td><td>中文V0.9 SOLO</td><td>${h.diff}</td><td>${h.kills ?? '-'}</td><td>${h.date} ${h.time}</td><td>${esc(h.motto)}</td></tr>`).join('');
     return `<div class="wrap"><h1 class="ttl">優勝者履歷</h1>${nav()}<div class="page">
       <div class="tabs" style="text-align:center">${TABS.map(([k, n]) => `<a href="#" data-wtab="${k}" class="${tab === k ? 'y' : ''}">${n}</a>`).join(' ')} <a href="#" data-wtab="all" class="${tab === 'all' ? 'y' : ''}">全部</a></div>
       ${rows ? `<table class="t"><tr><th>回</th><th>優勝者名</th><th>Version 版本</th><th>難度</th><th>殺害數</th><th>Time</th><th>生存之道（勝利宣言）</th></tr>${rows}</table>` : '<p>還沒有紀錄。</p>'}
@@ -794,23 +831,69 @@
       <b>單機版還原與本次協力修正</b>。Grok BOT 協助原單機版還原，Joy 與 Codex 協力完成本次介面、道具與玩法修正。新版一般優勝劇情由 Joy 改寫，Codex 協助實作依本局結果變化的段落。
     </div>`;
   }
+  // ---- 說明書自動表（直接讀 D／B，改資料就會跟著變）：合成備註、武器一覽、彩蛋 ----
+  const RECIPE_NOTE = {
+    '叉燒飯': '體力回復食物。', '黯然銷魂飯': '體耐回復食物（叉燒飯＋洋蔥＋糖心荷包蛋）。',
+    '簡易軍用雷達': '雷達類：裝上電池後可使用，使用後下次探索會直接找出同區的活人（一次用完）。', '簡易軍用雷達●改': '同上（加過天線的版本，一樣要裝電池）。', '簡易雷達●改': '同上（加過天線的版本，一樣要裝電池）。',
+    '大天兵的氣息': '看起來像大天使的氣息，但吃下去會直接死亡（驗不出來）。拿來整人或丟在地上等別人撿。',
+    '★簡易火炎放射器★': '槍系武器。', '行動PC': '駭入用（要先用電池充電）。', '★生命之水★': '體耐回復，驗不出毒。', '可燃式烏龍茶': '爆系武器。',
+    'BR地圖': '戴在腕欄，地圖頁就能查看各地區的探索・挖掘品。材料先人的筆記與地圖只有你探索時才會撿到，每局各最多 1 個。',
+    '★DeathNote★': '強化版死亡筆記。事件機率改為 70／10／20（不會寫到自己），見「特殊事件」。', '釘棍棒': '毆系武器。',
+  };
+  function recipeHtml() {
+    return D.RECIPES.map(r => `${esc(r[0].join(' ＋ '))} → <b>${esc(r[1])}</b>${RECIPE_NOTE[r[1]] ? `<span class="small">　${esc(RECIPE_NOTE[r[1]])}</span>` : ''}`).join('<br>');
+  }
+  function weaponTableHtml() {
+    const KINDS = [['WA', '弓'], ['WG', '槍'], ['WS', '劍'], ['WB', '毆'], ['WT', '投'], ['WE', '爆']];
+    const blocks = KINDS.map(([k, label]) => {
+      const list = Object.entries(D.ITEMS).filter(([, i]) => i.k === k).sort((a, b) => a[1].e - b[1].e);
+      const body = list.map(([n, i]) => {
+        const gun = k === 'WG' || k === 'WA';
+        const dur = gun ? `${i.mag || 6} 發` : (k === 'WT' || k === 'WE') ? `${i.d} 次` : (i.d >= 99 ? '不會壞' : `${i.d} 次`);
+        return `<tr><td>${esc(n)}</td><td>${i.e}</td><td>${dur}</td><td>${gun ? esc(B.ammoOf(i)) : '—'}</td></tr>`;
+      }).join('');
+      return `<details><summary><b>${label}系</b>（${list.length} 種）</summary><table class="t"><tr><th>名稱</th><th>效（攻擊）</th><th>${k === 'WG' || k === 'WA' ? '彈匣' : '耐久／使用次數'}</th><th>彈藥</th></tr>${body}</table></details>`;
+    }).join('');
+    return `<h2>武器一覽</h2><div class="small">「效」是武器攻擊值；槍與弓的「彈匣」是一次最多裝填的發數（耐久不用算，打光就裝彈）；近戰武器每打中一次耐久 -1，標「不會壞」的近戰武器不會損耗（用磨刀石之類修過的劍除外）；投系、爆系是用一次少一次。</div>
+      <ul class="small"><li><b>槍</b>：彈藥是「子彈」（福利社 300 元）。沒子彈時當鈍器，武器效只剩 1/10。</li>
+      <li><b>弓</b>（本作新增，共 ${Object.values(D.ITEMS).filter(i => i.k === 'WA').length} 種）：<b>彈弓</b>射「彈珠」，其他弓（練習用弓、十字弓、長弓、複合弓）射「箭矢」；彈珠與箭矢福利社各 300 元。傷害是「效＋你的攻×0.5」，裝了彈藥時<b>必中</b>、不受防彈衣剋制，每次攻擊投、槍熟練各 +1，並算遠距離。<b>沒彈藥的弓只能當空手揮</b>（武器效 0），而且揮一次有 75% 會壞掉。彈弓威力設定得較低：一次練兩系又不會落空。</li>
+      <li><b>彈珠</b>：投系，效 ${D.ITEMS['彈珠'].e}、${D.ITEMS['彈珠'].d} 個，可直接丟，也是彈弓的彈藥。</li>
+      <li><b>軍用小刀</b>：劍系，效 ${D.ITEMS['軍用小刀'].e}、耐久 ${D.ITEMS['軍用小刀'].d}（直死角色開局會多拿一把）。</li></ul>${blocks}`;
+  }
+  function eggHtml() {
+    const names = kind => B.DIRECT_CHARS.filter(c => c[2] === kind).map(c => `「${c[0]}」「${c[1]}」`).join('、');
+    return `<h2>彩蛋</h2>開局登錄畫面的「姓」「名」欄輸入下列組合（字要完全一致）就會觸發；觸發後頭像也會換成該角色。<br>
+      <b>夜神月</b>：姓「夜神」、名「月」。開局就拿著不限次數的死亡筆記本「${esc(B.LIGHT_NOTE)}」。遇到對手、進入戰鬥畫面時多一個「寫名字」：<b>指名的對象當場死亡</b>，要消耗 20 耐力（和探索一樣）；名牌是假的（假金發）就沒有反應。真・板持金發、監察員、兵士也寫得死。此外有專屬結局：一般優勝「新世界的神」、打倒金發後解除碼沒人用的黑暗結局，以及死亡時的「夜神月之死」。<br>
+      <b>直死之眼</b>：志貴系 ${names('shiki')}，兩儀系 ${names('ryougi')}。劍系熟練度（斬）開局直接 100，另外多一把軍用小刀；戰鬥畫面只有一個鈕「直死之眼」：<b>砍（志貴）或刺（兩儀）一擊必殺任何對象</b>，兵士、監察員、真假金發都不例外，消耗 20 耐力。<br>
+      <b>幻想鄉同學</b>：勾選「幻想鄉同學（彩蛋）」，班上的 41 位同學換成幻想鄉的 41 位少女（頭像與口上都是現成的）。<br>
+      <b>同名取代</b>：輸入的姓名和原班同學一樣時，會取代那位同學，不會出現兩個同名的人。`;
+  }
   function ruleView() {
     return `<div class="wrap"><h1 class="ttl">說明書</h1>${nav()}<div class="page">
       <p>這是一個人玩的大逃殺。班上 42 人（你＋41 名電腦同學）被丟到孤島上，只有最後活著的一個人能離開。可在「指令」區直接探索或回復，也可在所持品表直接裝備或食用。</p>
-      <h2>結局（CSIEBR 三種）</h2><b>一般優勝</b>：時限內成為島上唯一的生存者。<br><b>駭客勝利</b>：用行動PC 駭入成功後，在駭入失效前和志同道合的同學一起打倒板持金發——執行 BR 法的大人們倒下，所有存活者一起逃出，成為原作小說裡流亡的反動份子。七原秋也等原作同學若仍存活，會響應駭入廣播，向分校集結並攻擊政府方。在分校遇到監察員或板持金發時，進入一對一決鬥，島上時間暫停。在場響應的同學與隊友提供聲援，每人提高傷害 4%、降低對手命中 3 個百分點，最多計 5 人。你和政府方交戰時，同一區的隊友和想反抗的同學也可能衝上來幫忙，有人會趁亂背刺。<br><b>無人生還（流局）</b>：時限內沒有人達成條件（例如大家都下不了手），全島變成禁區，沒有生還者。
+      <h2>結局</h2>
+      <b>一般優勝</b>：隔天 08:00 全島封鎖前，成為島上唯一的生存者。<br>
+      <b>駭客勝利（逃脫）</b>：駭入成功後，真・板持金發登場。打倒他之後，他身上會掉出「程式解除碼」，由拿到的人在所持品按「使用」，<b>所有存活者就一起逃離小島</b>，成為追緝中的反動份子。只打倒金發不會結束遊戲：禁區從此永久解除，並開始 <b>6 小時（遊戲顯示時間）倒數</b>，剩最後 1 小時會再提醒一次。<br>
+      <b>安全警報（流局）</b>：金發倒下後 6 小時內沒有人使用解除碼，政府啟動警報，遊戲結束。<br>
+      <b>黑暗結局「金發二代目」</b>：金發倒下、解除碼沒人用，而你是唯一的生存者。（夜神月有專屬文字。）<br>
+      <b>政策改變</b>：總統死亡的局，駭入後島上沒有大人，回分校探索必定找到解除碼，使用即結束。<br>
+      <b>蠅之王</b>：總統死亡的局，殺到只剩最後一人而沒有使用政變解除碼。<br>
+      <b>無人生還（流局）</b>：時限內沒有人達成條件——全員死亡，或是 08:00 全島封鎖時還有兩人以上活著。<br>
+      假解除碼不會結束遊戲，見「特殊事件」。夜神月的專屬結局見「彩蛋」。
       <h2>時間</h2>遊戲時鐘預設比現實快 4 倍（1x 時現實 1 秒＝遊戲 4 秒），可以再切成 5x／20x／60x，也可以暫停。勾選「離開時暫停」的話，切走頁面或重新整理都會自動暫停；取消勾選就會像原版一樣，你不在的時候世界照樣運轉。
       <h2>指令</h2><b>移動</b>：到別的區域，耗 8～12 耐力（BR1.19）。<b>原地探索</b>：耗 15～19 耐力。探索（BR1.19 SEARCH2）：六成機會找人——逐一判定能不能發現對方（看你的基本方針、天氣、地區和對方的應戰方針），也可能發現屍體（三成機會可搜身）；沒找到人時可能撿到物品或察覺「什麼人潛藏著」。另外四成是撿物品或遇到地區事件：住宅街的烏鴉、山岳地帶的落石、森林地帶的野狗、源二郎池滑落池中。移動到新區域也會做一次找人判定。原地探索找到新物品或遇到事件時，獲得 1 點經驗。<br>
       <b>物品</b>：基本 6 格，裝備攜行用腰包後可用 10 格。在所持品表按「裝備」或「換裝」來更換武器或防具，按「食用」吃掉一份食物。拖曳物品名稱旁的 ⠿ 可移動、交換或堆疊。將子彈拖到槍械可裝彈。可從指令區合成或丟棄物品。<br>
       <b>回復</b>：不用做什麼，體力與耐力也會隨遊戲時間慢慢恢復（耐力每遊戲分鐘約 7.5、體力約 0.75；中毒時體力不自然恢復）。休息時更快：睡眠約每遊戲分鐘 22 耐力（約 13 遊戲分鐘睡滿），治療約每遊戲分鐘 4.5 體力，靜養兩者都回（只有診療所可以）。腹部負傷恢復減半，專心治療加倍。<span class="r">不到 4 遊戲分鐘就返回是沒有效果的</span>，快速遊玩模式啟用時，耐力消耗減半（奇數向上取整）。休息中會即時顯示可回復量，結束休息時入帳。睡覺時非常容易被偷襲。受傷後會出現「應急治傷」（50 耐力）。<br>
       <b>特殊</b>：行動方針、隊伍、個人資料；在分校和廢校可以進福利社（錢只能靠殺人拿；部分商品要第 N 次禁區後才上架）。福利社賣的食物一般沒有毒。烹飪社、茶道社及佩戴毒物判定指南的玩家可以檢查毒物（耗耐力 30）。檢查後可點所持品名稱旁的 ⓘ 看該格結論。所有食物（含體耐雙回）都可以檢查；有些特殊物品無法驗。烹飪社、茶道社的下毒傷害為兩倍。身上有行動PC 就能駭入（資訊社成功率最高）。
       <h2>耐力</h2>耐力不夠就不能移動、探索，連攻擊都需要耐力。耐力是一切的本錢——吃得越多、睡得越安穩，能打的架就越多。
-      <h2>戰鬥</h2>發現對方後，依先制判定（基本方針＋天氣）決定是你先出手，還是被對方偷襲。被攻擊的一方有一半機率反擊（專心治療、逃跑狀態不反擊），但<b>武器距離</b>要對得上：近戰（毆、劍、沒子彈的槍）是近距離、投擲和有子彈的槍是中距離、爆裂物是遠距離；距離不同就「不能反擊」。打倒對方可以拿走他的資金，也可以逐件拿取戰利品，拿夠了按「離開」。<br>
-      武器分 <b>毆、槍、劍、投、爆</b> 五系（原版），每系熟練度分開計算。每次攻擊（不論命中）該系熟練 +1；熟練每 20 點傷害倍率提高一級（0.9→1.15）。本版有隱藏幸運值。暴擊必定造成隨機部位負傷。命中暴擊會提高傷害、加倍磨損防具，並公布在進行狀況。未命中也可能擦中。高傷害暴擊若致命，物品會散落在當地。<br>
-      投系攻擊必定命中。其他武器以基礎命中判定（空手與毆系 70%、劍系 80%、有彈槍與爆系 50%、無彈槍 80%），熟練度每 20 點加 1 個百分點，頭傷扣 20 個百分點，另計社團修正。弓道社與射擊社的槍系基礎命中 +25 個百分點，空手道社與格鬥社的毆系和空手基礎命中 +25 個百分點。爆系傷害以武器效值與爆系熟練度為基礎，無視角色防禦，仍扣除防具效值。投系武器效值照算，角色基本攻擊只計一半。傷害無視防具，仍扣除角色防禦，每次命中會磨損可消耗的防具。<br>
+      <h2>戰鬥</h2>發現對方後，依先制判定（基本方針＋天氣）決定是你先出手，還是被對方偷襲。被攻擊的一方有一半機率反擊（專心治療、逃跑狀態不反擊），但<b>武器距離</b>要對得上：近戰（毆、劍、沒子彈的槍或弓）是近距離、投擲和有子彈的槍或弓是中距離、爆裂物是遠距離；距離不同就「不能反擊」。打倒對方可以拿走他的資金，也可以逐件拿取戰利品，拿夠了按「離開」。<br>
+      武器分 <b>毆、槍、劍、投、爆</b> 五系（原版）加上本作新增的 <b>弓</b>，每系熟練度分開計算（弓的熟練度是投、槍熟練度的平均）。每次攻擊（不論命中）該系熟練 +1；熟練每 20 點傷害倍率提高一級（0.9→1.15）。本版有隱藏幸運值。暴擊必定造成隨機部位負傷。命中暴擊會提高傷害、加倍磨損防具，並公布在進行狀況。未命中也可能擦中。高傷害暴擊若致命，物品會散落在當地。<br>
+      投系與裝了彈藥的弓攻擊必定命中。其他武器以基礎命中判定（空手與毆系 70%、劍系 80%、有彈槍與爆系 50%、無彈槍與無彈藥的弓 80%），熟練度每 20 點加 1 個百分點，頭傷扣 20 個百分點，另計社團修正。弓道社與射擊社的槍系基礎命中 +25 個百分點，空手道社與格鬥社的毆系和空手基礎命中 +25 個百分點。爆系傷害以武器效值與爆系熟練度為基礎，無視角色防禦，仍扣除防具效值。投系武器效值照算，角色基本攻擊只計一半。傷害無視防具，仍扣除角色防禦，每次命中會磨損可消耗的防具。<br>
       傷害大約是（武器攻擊＋攻擊力）× 方針、地形、天氣倍率 × 熟練倍率（0.9～1.15）減掉對方的防禦，再取一半到全部。所以剛開學拿十手打人通常只有 1 點，等級、熟練度和好武器疊起來才會越打越痛。<span class="small">（本作把一局壓縮在 3 小時：公式算出的傷害（含最低 1 點）再 ×3，相當於大家的體力池縮小；原版一局要跑好幾天。）</span><br>
       防具相剋（2004 官方規則）：只有名稱含「防彈」的防具有剋制——被槍打中時 70% 機率傷害降為 1/10；被劍砍中時 70% 機率傷害 +50%。其他防具沒有剋制。<br>
       <b>耐久</b>：近戰武器每打中一次耐久 -1；防具每被打中一次，身上每件防具耐久 -1；歸零就壞掉。<br>
-      <b>槍</b>：要先裝彈（裝備槍後使用子彈），每射一發耗 1 發。有子彈時是<b>遠距離攻擊</b>——對方手上沒有裝彈的槍（或十字弓）就無法反擊。沒子彈時槍只能當鈍器（毆）用。投系必中但威力小、用一個少一個。爆系無視防禦、保證傷害、數量少。斬系最容易造成受傷也最容易壞。
+      <b>槍</b>：要先裝彈（裝備槍後使用子彈），每射一發耗 1 發。有子彈時是<b>遠距離攻擊</b>——對方手上沒有裝彈的槍（或弓）就無法反擊。沒子彈時槍只能當鈍器（毆）用（武器效只剩 1/10）。<b>弓</b>：彈弓用彈珠、其他弓用箭矢，裝彈方式與槍相同；裝了彈藥時必中（比照投系）、沒有防彈衣的剋制，每次攻擊投、槍熟練各 +1。沒彈藥時弓只能當空手揮，揮一次有 75% 會壞掉。各武器數值見下方「武器一覽」。投系必中但威力小、用一個少一個。爆系無視防禦、保證傷害、數量少。斬系最容易造成受傷也最容易壞。
+      ${weaponTableHtml()}
       <h2>防具</h2>防具加防禦（效＝防禦、耐＝耐久）。頭、腕、足的防具還能擋下該部位的受傷。
       <h2>受傷與毒</h2>頭：命中下降／腕：攻擊下降／腹：回復變慢／足：移動探索更耗耐力。受傷不會自己好。<br>中毒時每次移動、探索都會掉體力，可用解毒劑或大天使的氣息解除中毒。有些東西天生帶毒（廢校的冰沙帶毒率很高，部分野菇也一樣…），也有人會故意下毒，把食物丟在地上或帶在身上，等你撿或搜屍時吃到。特製的諧音食物（碧椰綠杏凍、菇島燉飯、柚聖冰茶）很補，但偶爾也會有毒。
       <h2>池塘</h2>清水池、源二郎池可以在岸邊挖到挫冰、水、圓形罐頭，但大約五分之一有毒。
@@ -819,9 +902,14 @@
       <h2>禁區</h2>22:00 起每 2 小時增加禁區（22:00、00:00、02:00、04:00、06:00，第一波含分校）。公告那一刻還在禁區裡的人頸環爆炸。隔天 08:00 全島成為禁區，還有兩人以上活著就全滅。
       <h2>天氣與地區</h2>天氣在每次禁區公告時改變（BR1.19 的 10 種天氣：快晴、晴、變陰、雨、豪雨、台風、雷雨、雪、霧、濃霧），影響攻擊、防禦、發見與先制。地區修正依共筆玩家推估（攻、防、被探率；沒有共筆資料的地區用 BR1.19 地區碼）：北方海角攻↑防↓（被打最痛）、南方海角攻↑且容易被發現、北村住宅街／郵局／燈塔防↑、隧道攻↑、森林地帶攻↑防↓；神社、燈塔、寺院、源二郎池較不容易被發現。
       <h2>社團</h2>${D.CLUBS.map(c => `<b>${c.n}</b>：${c.note}`).join('<br>')}
-      <h2>合成</h2>${D.RECIPES.map(r => `${r[0].join(' ＋ ')} → ${r[1]}`).join('<br>')}
-      <h2>駭入結局</h2>行動電話＋PowerBook 合成「行動PC」，用「電池」或「雷達用電池」充電（每顆 +5 格）。每次按下去馬上判定、耗 1 格電。原站共筆：資訊社約 1/4 成功，其他社團約 1/9，<span class="r">每個整點的前 4 分鐘（XX:00–XX:03）一定失敗</span>。原版的風險也在：約 5% 機率機材損壞，其中一成頸環當場爆炸（政府的處刑）。PowerBook、行動電話有人在轉學時就分配到，不然就四處找；第二次禁區後福利社也有賣（各 2000 元，電池 1000 元）。<br>
-      成功後所有禁區解除，<span class="r">維持距下一個 4 小時節點（00:00／04:00／08:00）剩餘時間的兩倍，最長 8 小時</span>。時限一到，禁區立刻全部恢復，還待在裡面的人頸環爆炸。政府方依 BR1.19 名單出現：板持金發＋監察員 4 名守在分校，兵士 15 名分散在其他地區；裝備照原站共筆（板持金發：氫粒子水槍、青山西裝…；監察員：A式突擊步槍、高級軍服…；兵士：B式突擊步槍、軍服）。能力值與裝備效果依難度縮放。他們不會主動找人，但被發現時會應戰或先開槍。老師、監察員、兵士的防具耐久依序為 25、15、10，每次命中都會磨損。板持金發偶爾會「燃燒生命」，體力減半，簡單與普通難度的該擊攻擊力倍率為 2，困難為 4。在駭入失效前打倒板持金發，所有存活者一起逃出（駭客勝利）；同一區的隊友和反抗派同學會幫你打，攪局派可能背刺你。有些同學會去幫忙，也有人會趁亂背刺正在跟士兵戰鬥的人。
+      <h2>合成</h2>在指令區按「合成」選材料（所持品裡有配方的材料會被預填）。<br>${recipeHtml()}
+      <h2>特殊事件</h2>
+      <b>死亡筆記本</b>：第一次禁區公告之後，探索撿到東西時約 2% 會是「■DeathNote■」（每局最多 3 本）。蘋果（約 1.2%）＋■DeathNote■ 可以合成「★DeathNote★」。使用時抽一個事件：寫同學致死 70%、寫到自己 15%、寫板持金發 10%、寫總統 5%；★DeathNote★ 是 70／0／10／20（不會寫到自己）。寫了金發：他當場倒下，禁區永久解除，解除碼留在屍體上並開始 6 小時倒數。寫了總統：這局之後政府系統變得空無一人（見「政策改變」「蠅之王」）。<br>
+      <b>總統病逝</b>：每局有 25% 在第一次禁區公告時傳出總統病逝，金發與大人們撤離，之後的駭入也不再有政府部隊。公頻偶爾會流傳總統的消息，總統已死的局傳聞內容也會跟著改變。<br>
+      <b>假金發與假解除碼</b>：第 2 波禁區公告後（顯示 00:00 起），如果還沒駭入、真金發沒死、總統也沒死，廢校會出現一名假金發，身上帶著假的「程式解除碼」。打倒他也拿得到。使用假解除碼不會逃脫：真金發與政府部隊登場清場，禁區全部解除，真金發一開始就處於燃燒生命狀態。
+      <h2>駭入與解除碼</h2>行動電話＋PowerBook 合成「行動PC」，用「電池」或「雷達用電池」充電（每顆 +5 格）。每次按下去馬上判定、耗 1 格電。原站共筆：資訊社約 1/4 成功，其他社團約 1/9，<span class="r">每個整點的前 4 分鐘（XX:00–XX:03）一定失敗</span>。原版的風險也在：約 5% 機率機材損壞，其中一成頸環當場爆炸（政府的處刑）。PowerBook、行動電話有人在轉學時就分配到，不然就四處找；第二次禁區後福利社也有賣（各 2000 元，電池 1000 元）。<br>
+      成功後所有禁區解除，<span class="r">維持距下一個 4 小時節點（00:00／04:00／08:00）剩餘時間的兩倍，最長 8 小時</span>。時限一到，禁區立刻全部恢復，還待在裡面的人頸環爆炸。金發倒下則禁區永久解除，不再恢復。政府方依 BR1.19 名單出現：板持金發＋監察員 4 名守在分校，兵士 15 名分散在其他地區；裝備照原站共筆（板持金發：氫粒子水槍、青山西裝…；監察員：A式突擊步槍、高級軍服…；兵士：B式突擊步槍、軍服）。能力值與裝備效果依難度縮放。他們不會主動找人，但被發現時會應戰或先開槍。老師、監察員、兵士的防具耐久依序為 25、15、10，每次命中都會磨損。板持金發偶爾會「燃燒生命」，體力減半，簡單與普通難度的該擊攻擊力倍率為 2，困難為 4。在駭入失效前打倒板持金發，取得「程式解除碼」並使用，所有存活者就一起逃出（駭客勝利，流程見「結局」）。七原秋也等原作同學若仍存活，會響應駭入廣播，向分校集結並攻擊政府方。在分校遇到監察員或板持金發時進入一對一決鬥，島上時間暫停；在場響應的同學與隊友提供聲援，每人提高傷害 4%、降低對手命中 3 個百分點，最多計 5 人。你和政府方交戰時，同一區的隊友和想反抗的同學也可能衝上來幫忙，有人會趁亂背刺。駭入時限內沒人打倒金發，時限一到政府人員撤離（留下裝備），禁區立刻恢復。
+      ${eggHtml()}
       <h2>贏的訣竅</h2>原版的老手都知道：滾雪球。守在人會經過的地方偷襲新手、搶他們的麵包和水；或是在池塘一直挖罐頭補耐力。耐力越多→能打越多架→熟練度和等級越高→越容易一擊斃命→搶到更多東西。
       <h2>製作群與來源</h2>${sourceCredits()}</div></div>`;
   }
@@ -885,8 +973,11 @@
     if (S.over.t < 60 * B.MIN) return '明明才過了不到一個小時，怎麼像已經過了好幾天？';
     return '大概是這幾個小時一直不敢放鬆。現在連剛才聽見的話，都快要想不起來了。';
   }
-  function brEnding(kind, p) {
-    const E = (typeof window !== 'undefined' && window.BR_ENDINGS) || null; if (!E || !E[kind]) return '';
+  // 結局文字：短句置中逐行；會折行的長句（.long）是靠左的段落區塊，後面不再補 <br>
+  const joinEnding = arr => arr.map((x, i) => x.startsWith('<div class="long">') ? x : x + (i < arr.length - 1 ? '<br>' : '')).join('');
+  function brEnding(kind, p, noCredits) {
+    const E = (typeof window !== 'undefined' && window.BR_ENDINGS) || null;
+    const EN = (D.STORY && D.STORY.endings && D.STORY.endings[kind]) || (E && E[kind]); if (!EN) return '';
     const nm = `${sexno(p).replace('號', '番')} ${p.name}`;
     const al = ((S.final && S.final.allies) || []).map(i => S.st[i]).filter(a => a && a.alive).map(a => a.name);
     const others = ((S.final && S.final.survivors) || []).filter(i => i !== S.pi).length;
@@ -894,14 +985,14 @@
       : others ? `活下來的 ${others} 名同學彼此對看了一眼。從今天起，我們都是這個國家的反動份子。` : '只剩下自己一個人。從今天起，我就是這個國家的反動份子。';
     const parts = kind === 'win'
       ? { NAME: `${clsOf(p)} ${nm}`, AFTERMATH: victoryAftermath(p), LAST_SCENE: winningMemory(p) }
-      : { NAME: nm, ALLIES: allies, N: String(others + 1), R: String(S.round) };
-    const sub = line => line.replace(/\{([A-Z_]+)\}/g, (marker, key) => parts[key] ?? marker);
+      : { NAME: nm, ALLIES: allies, N: String(others + 1), R: String(S.round), TIME: B.clockCn(S, (S.over && S.over.t) ?? (S.final && S.final.t) ?? S.gt), COUP_CAUSE: B.coupCause(S), COUP_JOKE: B.coupJoke(S), LIGHT_PRAISE: B.lightPraise(p) };
+    const sub = line => line.replace(/\{STORY:([a-z0-9_.]+)\}/g, (marker, key) => (D.STORY && D.STORY[key]) ?? marker).replace(/\{([A-Z_]+)\}/g, (marker, key) => parts[key] ?? marker);
     let right = false; const main = [], tail = [];
-    for (const l of E[kind].lines) { if (l === '@@RIGHT@@') { right = true; continue; } (right ? tail : main).push(...sub(l).split('\n').map(esc)); }
-    return `<div class="br-ending"><div class="headline r" style="font-size:1.8em;font-weight:bold">${esc(E[kind].title)}</div>
-      <div class="story" style="text-align:center;line-height:1.8">${main.join('<br>')}</div>
-      ${tail.length ? `<div style="text-align:right;margin-top:1em">${tail.join('<br>')}</div>` : ''}<hr>
-      ${credits()}</div>`;
+    for (const l of EN.lines) { if (l === '@@RIGHT@@') { right = true; continue; } (right ? tail : main).push(...sub(l).split('\n').map(x => x.length > 40 ? `<div class="long">${esc(x)}</div>` : esc(x))); }
+    return `<div class="br-ending"><div class="headline r" style="font-size:1.8em;font-weight:bold">${esc(EN.title)}</div>
+      <div class="story" style="text-align:center;line-height:1.8">${joinEnding(main)}</div>
+      ${tail.length ? `<div style="text-align:right;margin-top:1em">${joinEnding(tail)}</div>` : ''}${noCredits ? '' : `<hr>
+      ${credits()}`}</div>`;
   }
   function credits() {
     const E = (typeof window !== 'undefined' && window.BR_ENDINGS) || null;
@@ -914,21 +1005,21 @@
     const t = B.clock(S, o.t);
     // 三種結局（CSIEBR）都用 BR1.19 ENDING2 的版面：標題 → 故事 → 右下英文 → 製作群 → 返回
     if (o.type === 'win' || o.type === 'escape' || o.type === 'none') {
-      const kind = o.type === 'win' ? 'win' : o.type === 'escape' ? 'hack' : 'none';
-      const head = { win: `第${S.round}回優勝者<br><span class="small">殺害數-${p.kills}</span>`, hack: `第${S.round}回　駭客勝利<br><span class="small">殺害數-${p.kills}</span>`, none: `第${S.round}回　流局` }[kind];
+      const kind = o.ending === 'dark' ? 'dark' : o.ending === 'alarm' ? 'alarm' : o.ending === 'coup' ? 'coup' : o.ending === 'void' ? 'void' : P().light && o.type === 'win' && !o.ending ? 'lightwin' : o.type === 'win' ? 'win' : o.type === 'escape' ? 'hack' : 'none';
+      const head = { dark: `第${S.round}回　黑暗結局<br><span class="small">殺害數-${p.kills}</span>`, alarm: `第${S.round}回　流局（安全警報）`, lightwin: `第${S.round}回優勝者　夜神月<br><span class="small">殺害數-${p.kills}</span>`, coup: `第${S.round}回　政策改變<br><span class="small">殺害數-${p.kills}</span>`, void: `第${S.round}回　蠅之王<br><span class="small">殺害數-${p.kills}</span>`, win: `第${S.round}回優勝者<br><span class="small">殺害數-${p.kills}</span>`, hack: `第${S.round}回　駭客勝利<br><span class="small">殺害數-${p.kills}</span>`, none: `第${S.round}回　流局` }[kind];
       return `<div class="wrap end br-end"><div class="small" style="text-align:center;color:#aaa">${head}</div>
-        ${brEnding(kind, p)}
-        ${kind !== 'none' && histEntry() && histEntry().mine ? `<div class="decl" style="text-align:center;margin:10px 0">勝利宣言：<input type="text" id="decl" maxlength="40" style="width:min(70%,360px)" value="${esc(histEntry().motto)}"> <button data-act="decl">寫進優勝者履歷</button></div>` : ''}
+        ${brEnding(kind === 'dark' && p.light ? 'darklight' : kind, p)}
+        ${kind !== 'none' && kind !== 'alarm' && histEntry() && histEntry().mine ? `<div class="decl" style="text-align:center;margin:10px 0">勝利宣言：<input type="text" id="decl" maxlength="40" style="width:min(70%,360px)" value="${esc(histEntry().motto)}"> <button data-act="decl">寫進優勝者履歷</button></div>` : ''}
         <p style="text-align:center"><button class="big" data-go="front">返回</button> <button data-act="newreg">再來一局</button> <button data-go="news">看進行狀況</button></p>
         <details class="pstat"><summary>本回合紀錄</summary><table class="t" style="max-width:360px;margin:6px auto"><tr><th>結束時刻</th><td>${t}</td></tr><tr><th>等級</th><td>${p.lv}</td></tr><tr><th>殺人數</th><td>${p.kills}${p.npcKills ? `（＋政府方 ${p.npcKills}）` : ''}</td></tr><tr><th>造成傷害</th><td>${p.dealt}</td></tr><tr><th>武器</th><td>${esc(B.wname(p))}</td></tr><tr><th>難度</th><td>${B.DIFF[S.diff].n}</td></tr></table>
         <div class="m">生存之道：「${esc(p.motto)}」</div></details></div>`;
     }
     const k = o.killer !== null && o.killer !== undefined ? S.st[o.killer] : null;
-    const cause = { fight: `被 ${k ? esc(B.full(k)) : '某人'} ${B.KILLV[o.kind] || '殺死'}`, forb: '待在禁區，頸環爆炸', poison: '毒發身亡', trap: '誤觸陷阱', accident: '遭遇意外', deathnote: '名字被寫進死亡筆記本', lethalFood: '吃下致命道具', doomFood: '使用了大天兵的氣息', fortune: '抽到凶籤後體力耗盡' }[o.cause] || '死亡';
-    const last = (S.deathLines || []).map(l => `<div class="${l.c === 'hd' ? 'hd2' : l.c || ''}">${l.x}</div>`).join('');
+    const cause = { fight: `被 ${k ? esc(B.full(k)) : '某人'} ${B.KILLV[o.kind] || '殺死'}`, forb: '待在禁區，頸環爆炸', poison: '毒發身亡', trap: '誤觸陷阱', accident: '遭遇意外', deathnote: '名字被寫進死亡筆記本', lightnote: '名字被寫進死亡筆記本', dnself: '在死亡筆記本上寫了自己的名字', lethalFood: '吃下致命道具', doomFood: '使用了大天兵的氣息', fortune: '抽到凶籤後體力耗盡' }[o.cause] || '死亡';
+    const last = (S.deathLines || []).map(l => `<div class="${l.c === 'hd' ? 'hd2' : l.c || ''}">${nl(l.x)}</div>`).join('');
     const inv = p.items.filter(Boolean).map(x => esc(x.n)).join('、') || '無';
     const pf = (S.pfights || []).slice(-3).reverse().map(f => `<div class="${f.k === '死亡' ? 'r' : 'y'}">${f.t} ${f.k}: ${esc(f.foe)}</div>`).join('');
-    return `<div class="wrap end"><div class="headline dead1">你已經死了</div><div class="headline dead2">你的英勇將長存人心</div>
+    return `<div class="wrap end"><div class="headline dead1">你已經死了</div><div class="headline dead2">你的英勇將長存人心</div>${p.light ? brEnding('lightdead', p, true) : ''}
       <p>死因: ${cause}</p>
       <div class="lastmsg"><span>死前訊息:</span><div>${pf || `<div class="y">${t} 死亡</div>`}</div></div>
       <div class="m">${esc(p.name)}：「${esc(p.last)}」</div>
@@ -936,7 +1027,7 @@
       <details class="pstat"><summary>玩家統計資料</summary><table class="t" style="max-width:420px;margin:6px auto"><tr><th>死亡時刻</th><td>${t}</td></tr><tr><th>殺人數</th><td>${p.kills}</td></tr><tr><th>造成傷害</th><td>${p.dealt}</td></tr><tr><th>探索／移動</th><td>${S.ps.explores}／${S.ps.moves}</td></tr><tr><th>難度</th><td>${B.DIFF[S.diff].n}</td></tr></table>
         <div style="text-align:left;max-width:560px;margin:0 auto">${last}</div></details>
       <p>剩下 ${B.alive(S).length} 人還活著。</p>
-      ${S.final ? `<p>${S.final.winner === 'escape' ? '倖存的同學們打倒了板持金發，一起逃出了島（駭客勝利）。' : S.final.winner !== null ? `最後的生存者是 ${esc(B.full(S.st[S.final.winner]))}。` : '最後沒有任何人活下來（無人生還，流局）。'}</p>` : '<button data-act="spectate">開始觀戰</button> '}
+      ${S.final ? `<p>${S.final.ending === 'coup' ? '高層內部政變，政策改變：「程式解除碼」被啟動，頸環的控制系統停止運作（政策改變）。' : S.final.ending === 'void' ? '最後的生存者是 ' + esc(B.full(S.st[S.final.winner])) + '。沒有任何人來宣布結果（蠅之王）。' : S.final.winner === 'escape' ? '板持金發倒下後，「程式解除碼」被啟動，倖存的同學們一起逃出了島（駭客勝利）。' : S.final.ending === 'alarm' ? '「程式解除碼」沒有被啟動，政府的安全警報響起，無人生還（流局）。' : S.final.winner !== null ? `最後的生存者是 ${esc(B.full(S.st[S.final.winner]))}。` : '最後沒有任何人活下來（無人生還，流局）。'}</p>` : '<button data-act="spectate">開始觀戰</button> '}
       <button class="big" data-act="newreg">再來一局</button> <button data-go="news">看進行狀況</button><p><a href="#" data-go="front" class="home">回到首頁</a></p></div>`;
   }
 
@@ -1122,6 +1213,8 @@
       else C.duelTurn(S, action);
     } else if (S.pend.type === 'enc') {
       if (action === 'attack') C.attack(S, clean(val('bmsg'), 30));
+      else if (action === 'write') C.writeName(S);
+      else if (action === 'direct') C.directKill(S);
       else if (action === 'leave') C.flee(S);
       else return;
     } else if (action === 'leave') C.closePend(S);
@@ -1144,6 +1237,7 @@
       text = `剛交手過。對手下次行動約剩 ${mmss(remain * 1000)}${S.paused ? '（已暫停）' : '（實際時間）'}。${S.speed > 1 ? '等待結束自動切回 1×。' : ''}`;
     }
     attack.disabled = !nearby || !!waiting;
+    for (const v of ['write', 'direct']) { const btn = $(`[data-act="battle"][data-value="${v}"]`); if (btn) btn.disabled = !nearby; }
     const leaveText = attack.disabled ? '返回' : '逃跑';
     if (leave.textContent !== leaveText) leave.textContent = leaveText;
     if (note.textContent !== text) note.textContent = text;
@@ -1265,7 +1359,7 @@
         const destination = Number(el.dataset.value);
         if (!D.AREAS[destination] || mapMoveBlock('')) break;
         if (P().area === destination || S.forb.includes(destination) ||
-            (destination === D.SCHOOL && !B.hackActive(S))) break;
+            (destination === D.SCHOOL && !B.schoolOpen(S))) break;
         C.move(S, destination);
         mapDestination = null;
         view = 'game';
@@ -1285,8 +1379,9 @@
   // 戰鬥畫面的「決定」共用 subok → 交給 battle
   document.addEventListener('click', ev => { }, true);
   document.addEventListener('change', ev => {
-    if (ev.target.id === 'r_sexpor') { const [sx, i] = ev.target.value.split(':'); reg = Object.assign(reg || {}, { sex: sx, por: +i }); const el = document.getElementById('porprev'); if (el) el.innerHTML = porPreview(sx, +i); return; }
+    if (ev.target.id === 'r_sexpor') { const [sx, i] = ev.target.value.split(':'); reg = Object.assign(reg || {}, { sex: sx, por: +i }); refreshPreview(); return; }
   });
+  document.addEventListener('input', ev => { if (ev.target && (ev.target.id === 'r_fam' || ev.target.id === 'r_giv')) refreshPreview(); });
   document.addEventListener('visibilitychange', () => {
     if (!S || S.over) return;
     if (document.hidden) { if (S.autoPause && !S.paused) { B.tick(S); S.paused = true; S.autoPaused = true; } save(); }
@@ -1314,7 +1409,7 @@
   function bagTarget(drag) {
     const row = document.elementFromPoint(drag.x, drag.y)?.closest('[data-bag-target]');
     if (!row || row === drag.source) return null;
-    if (row.dataset.bagTarget === 'weapon' && drag.item.n !== '子彈') return null;
+    if (row.dataset.bagTarget === 'weapon' && !B.isAmmo(drag.item)) return null;
     return row;
   }
 
@@ -1508,7 +1603,8 @@
         const text = mmss((upcomingForbidden().time - S.gt) / S.speed);
         if (e.textContent !== text) e.textContent = text;
       });
-      document.querySelectorAll('[data-wave]').forEach(e => { const wt = B.waveTime(S, S.wave); e.textContent = `${B.clock(S, wt).slice(0, 5)}（剩 ${mmss((wt - S.gt) / S.speed)} 實際時間）`; });
+      document.querySelectorAll('[data-code-alarm]').forEach(e => { if (S.codeClock) e.textContent = mmss((S.codeClock.alarmAt - S.gt) / S.speed); });
+    document.querySelectorAll('[data-wave]').forEach(e => { const wt = B.waveTime(S, S.wave); if (!Number.isFinite(wt)) return; e.textContent = `${B.clock(S, wt).slice(0, 5)}（剩 ${mmss((wt - S.gt) / S.speed)} 實際時間）`; });
     }
     document.querySelectorAll('[data-now]').forEach(e => { e.textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false }); });
   }
@@ -1526,7 +1622,7 @@
       view = 'front';
     }
   }
-  window.__br = { get S() { return S; }, set S(v) { S = v; }, get meta() { return meta; }, recordWin, render, go: v => { view = v; if (view === 'game' && (!S || S.over)) view = S ? 'end' : 'front'; render(); } };
+  window.__br = { get S() { return S; }, set S(v) { S = v; }, get meta() { return meta; }, recordWin, render, por, statusPanel, eggPortrait, previewHtml, eggPreviewSrc, porPreview, ruleView, updatesView, go: v => { view = v; if (view === 'game' && (!S || S.over)) view = S ? 'end' : 'front'; render(); } };
   render();
   setInterval(loop, 250);
 })();
