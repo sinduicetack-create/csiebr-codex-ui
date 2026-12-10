@@ -1205,4 +1205,9 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
   { const src = ['ui.js', 'data.js'].map(f => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8')).join('\n'); ok(!src.includes('快速遊玩'), 'ui.js／data.js 不再出現「快速遊玩」'); }
 }
 }
+// t586u：觀戰按鈕處理不可被 // 註解吃掉（27a3597 曾發生：S.paused = false 等被註解掉）
+{ const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui.js'), 'utf8');
+  const m = src.match(/case 'spectate':[^\r\n]*/);
+  const code = m ? m[0].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/, '') : '';
+  ok(!!m && /S\.spectate = true/.test(code) && /S\.paused = false/.test(code) && /view = 'news'/.test(code) && /render\(\); break;/.test(code), '觀戰按鈕：切到觀戰後有解除暫停、切到進行狀況並重繪（程式沒被註解吃掉）'); }
 console.log(fails ? `${fails} FAILED` : 'ALL UNIT CHECKS PASSED'); process.exit(fails ? 1 : 0);

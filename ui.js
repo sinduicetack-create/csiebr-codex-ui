@@ -1380,7 +1380,7 @@
       case 'news-filter': newsFilter = el.dataset.value; sub = null; render(true); break;
       case 'allnews': sub = 'allnews'; render(true); break;
       case 'decl': { const h = histEntry(); if (h && h.mine) { h.motto = clean(val('decl'), 40) || P().motto || ''; save(); toast('已寫進優勝者履歷'); } break; }
-      case 'spectate': S.spectate = true; S.speed = B.speedFromLabel(B.SPECTATE_START_LABEL); // 標籤 120x（舊的 30x，t585u） S.paused = false; S.lastReal = Date.now(); view = 'news'; save(); render(); break;
+      case 'spectate': S.spectate = true; S.speed = B.speedFromLabel(B.SPECTATE_START_LABEL); /* 標籤 120x（舊的 30x，t585u） */ S.paused = false; S.lastReal = Date.now(); view = 'news'; save(); render(); break;
     }
   });
   // 戰鬥畫面的「決定」共用 subok → 交給 battle
