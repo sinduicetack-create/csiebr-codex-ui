@@ -69,19 +69,20 @@
     return areas.length ? `<span class="upcoming-forbidden">${areas.map(i => esc(D.AREAS[i].n)).join('、')}</span>` : '無';
   }
 
+  const speedText = sp => String(Math.round(B.speedLabel(sp) * 100) / 100); // 內部倍率 → 速度列上的標籤（×4）
   function speedBar() {
     if (!S) return '';
-    const sp = [1, 5, 20, 60].map(x => `<button data-speed="${x}" class="${S.speed === x ? 'on' : ''}">${x}x</button>`).join('');
+    const sp = B.SPEED_LABELS.map(x => `<button data-speed="${B.speedFromLabel(x)}" class="${S.speed === B.speedFromLabel(x) ? 'on' : ''}">${x}x</button>`).join('');
     const wt = B.waveTime(S, S.wave);
     let info = S.noZones ? '<span class="g">禁止區域已全部解除</span>' : S.wave < S.sched.length ? `下次禁區 <span class="y" data-wave>${B.clock(S, wt).slice(0, 5)}（剩 ${mmss((wt - S.gt) / S.speed)} 實際時間）</span>` : '全島已成禁區';
     if (B.hackActive(S)) info = `<span class="g">⚠ 系統已被駭入！禁區解除中，討伐老師剩 <span data-hack>${mmss((S.hack.until - S.gt) / S.speed)}</span></span>`;
     else if (S.relockAt) info = `<span class="r">禁區即將恢復！ ${B.clock(S, S.relockAt).slice(0, 5)}</span>`;
     if (S.codeClock && !S.codeClock.used && !S.final) info += ` <span class="r">政府安全警報倒數 <span data-code-alarm>${mmss((S.codeClock.alarmAt - S.gt) / S.speed)}</span></span>`;
     const fast = B.fastPlayOn(S);
-    info += ` <span class="fast-play" data-fast-info ${fast ? '' : 'hidden'}>快速遊玩中（剩 <span data-fast-time>${fast ? mmss((S.fastPlay.until - S.gt) / S.speed) : ''}</span>）</span>`;
+    info += ` <span class="fast-play" data-fast-info ${fast ? '' : 'hidden'}>省耐模式中（剩 <span data-fast-time>${fast ? mmss((S.fastPlay.until - S.gt) / S.speed) : ''}</span>）</span>`;
     return `<div class="bar">時間速度：${sp}<button data-act="pause">${S.paused ? '▶ 繼續' : '⏸ 暫停'}</button>
       <label><input type="checkbox" data-act="autopause" ${S.autoPause ? 'checked' : ''}>離開時暫停</label>
-      <label title="耐力消耗減半"><input type="checkbox" data-act="fast-play" ${fast ? 'checked' : ''}>快速遊玩模式</label>
+      <label title="耐力消耗減半，不改變時間速度"><input type="checkbox" data-act="fast-play" ${fast ? 'checked' : ''}>省耐模式</label>
       <span>難度：${B.DIFF[S.diff].n}</span><span>${info}</span></div>
       ${S.paused ? '<div class="warn" style="text-align:center">遊戲暫停中（時間停止，電腦玩家也不會行動）。按「▶ 繼續」恢復。</div>' : ''}`;
   }
@@ -173,7 +174,7 @@
       if (item.n.includes('防彈')) notes.push('被槍命中時，有 70% 機率將該次傷害降至 1/10；被劍命中時，有 70% 機率使該次傷害增加 50%。');
       if (item.k === 'DB' && item.start) notes.push('這件開局防具不能用針線包修補。');
     }
-    if (item.n === '毒物判定指南' && item.k === 'DA') notes.push('佩戴後可使用「特殊 → 檢查毒物」，一般消耗 30 耐力，快速遊玩時消耗 15。');
+    if (item.n === '毒物判定指南' && item.k === 'DA') notes.push('佩戴後可使用「特殊 → 檢查毒物」，一般消耗 30 耐力，省耐模式時消耗 15。');
     if (item.n === '程式解除碼') notes.push(B.story('item.code.note'));
     if (item.n === '攜行用腰包' && item.k === 'DO') notes.push('佩戴後所持品增加 4 格，總共可放 10 格。腰包損壞時，放不回原有 6 格的物品會掉在地上。');
     if (showPoisonCheck && B.isUncheckableFood(item)) {
@@ -543,7 +544,7 @@
   function frontView() {
     const al = S ? B.alive(S).length : 0, dead = S ? S.st.filter(a => !a.alive).length : 0;
     let st = '尚未開始';
-    if (S) st = S.over ? `第 ${S.round}回 已結束 。` : `第 ${S.round}回 進行中 。 遊戲時間 ${B.clock(S)}（${S.paused ? '暫停中' : S.speed + ' 倍速'}）`;
+    if (S) st = S.over ? `第 ${S.round}回 已結束 。` : `第 ${S.round}回 進行中 。 遊戲時間 ${B.clock(S)}（${S.paused ? '暫停中' : speedText(S.speed) + ' 倍速'}）`;
     const d = new Date(), wk = '日一二三四五六'[d.getDay()];
     return `<div class="wrap front"><div class="logo">■ NTU CSIE BATTLE ROYALE ■</div>
       <table class="t ftab">
@@ -594,8 +595,8 @@
         <div><label><input type="checkbox" id="r_touhou"> 幻想鄉同學（彩蛋）</label>
           <div class="small">預設與《大逃殺》原作同學同場。</div></div>
         <div>難度：<select id="r_diff"><option value="easy">簡單</option><option value="normal" selected>普通</option><option value="hard">困難</option></select>
-          <label style="margin-left:8px"><input type="checkbox" id="r_fast_play"> 快速遊玩模式</label></div>
-        <div class="small">（快速遊玩模式：啟用後 ${B.FAST_PLAY_MINUTES * B.CLOCK_K / 60} 遊戲小時內，耐力消耗減半。可在遊戲中開關）</div>
+          <label style="margin-left:8px"><input type="checkbox" id="r_fast_play"> 省耐模式</label></div>
+        <div class="small">（省耐模式：啟用後 ${B.FAST_PLAY_MINUTES * B.CLOCK_K / 60} 遊戲小時內，耐力消耗減半；不改變時間速度。可在遊戲中開關）</div>
       </div>
       <div class="opt"><div class="cap">以下可省略不輸入</div>
         <div class="orow"><span>口頭禪：</span><input type="text" id="r_phrase" maxlength="30" value="${esc(reg && reg.phrase || '')}"><div class="small">(殺死別人時的台詞，可不輸入)</div></div>
@@ -636,7 +637,7 @@
       '既然參加了游戲就要全力以赴，老師可不想看到沒勝利者呢！', '你們每個人將被派發到一個物品包，裡面有食物和水，指南針，以及一件武器。', '下面開始，按照學號，拿好你們的東西，一個個離開這裡！」'];
     return `<div class="wrap"><h1 class="ttl">登錄完成</h1><div class="page story" style="text-align:center;line-height:1.8">
       ${L.map(l => l === '%FACE' ? `<div style="margin:8px 0">${porImg(FACE('i_sakamochi'), 'l', '板持')}</div>` : l[0] === '@' ? `<div class="r" style="font-size:1.4em;font-weight:bold;margin:8px 0">${l.slice(1)}</div>` : esc(l)).join('<br>')}
-      <div class="small y" style="margin-top:12px">（本機版：每 2 小時廣播一次禁止區域，20:00 開始、隔天 08:00 全島封鎖；遊戲時鐘比現實快 4 倍。）</div></div>
+      <div class="small y" style="margin-top:12px">（本機版：每 2 小時廣播一次禁止區域，20:00 開始、隔天 08:00 全島封鎖；速度 1x 時，遊戲時鐘與現實同步；可用速度列加速，最高 240x。）</div></div>
       <div style="text-align:center;margin-top:10px"><button class="big" data-act="startshop">先去福利社</button> <button class="big" data-act="startgame">離開分校</button></div></div>`;
   }
   function mapMoveBlock(reason) {
@@ -786,8 +787,8 @@
         : finished.winner === null ? '無人生還' : `優勝者 ${esc(S.st[finished.winner]?.name)}`;
     }
     const controls = S.spectate
-      ? `<button class="quick-btn" data-act="pause">${S.paused ? '繼續觀戰' : '暫停觀戰'}</button>${[10,30,60].map(speed =>
-        `<button class="quick-btn" data-speed="${speed}" aria-pressed="${S.speed === speed}">${speed}×</button>`).join('')}`
+      ? `<button class="quick-btn" data-act="pause">${S.paused ? '繼續觀戰' : '暫停觀戰'}</button>${B.SPECTATE_SPEED_LABELS.map(speed =>
+        `<button class="quick-btn" data-speed="${B.speedFromLabel(speed)}" aria-pressed="${S.speed === B.speedFromLabel(speed)}">${speed}×</button>`).join('')}`
       : quickButton('spectate', '', '開始觀戰', true);
     return `<div class="contest-summary"><strong>${phase}</strong>　
       <span>存活 ${alive.length}／${S.st.filter(a => !a.npc).length} 人</span>　<span data-clock>${B.clock(S)}</span>
@@ -884,10 +885,10 @@
       <b>蠅之王</b>：總統死亡的局，殺到只剩最後一人而沒有使用政變解除碼。<br>
       <b>無人生還（流局）</b>：時限內沒有人達成條件——全員死亡，或是 08:00 全島封鎖時還有兩人以上活著。<br>
       假解除碼不會結束遊戲，見「特殊事件」。夜神月的專屬結局見「彩蛋」。
-      <h2>時間</h2>遊戲時鐘預設比現實快 4 倍（1x 時現實 1 秒＝遊戲 4 秒），可以再切成 5x／20x／60x，也可以暫停。勾選「離開時暫停」的話，切走頁面或重新整理都會自動暫停；取消勾選就會像原版一樣，你不在的時候世界照樣運轉。
+      <h2>時間</h2>速度 1x 時，遊戲時鐘與現實同步（現實 1 秒＝遊戲 1 秒），這也是新局的預設。速度列可選 1x／4x／20x／80x／240x，數字是遊戲時鐘相對現實的倍率；4x 以上是給想加快的人用的。睡眠、治療等休息補滿時，或戰鬥等待結束時，會自動切回 1x。也可以暫停。勾選「離開時暫停」的話，切走頁面或重新整理都會自動暫停；取消勾選就會像原版一樣，你不在的時候世界照樣運轉。
       <h2>指令</h2><b>移動</b>：到別的區域，耗 8～12 耐力（BR1.19）。<b>原地探索</b>：耗 15～19 耐力。探索（BR1.19 SEARCH2）：六成機會找人——逐一判定能不能發現對方（看你的基本方針、天氣、地區和對方的應戰方針），也可能發現屍體（三成機會可搜身）；沒找到人時可能撿到物品或察覺「什麼人潛藏著」。另外四成是撿物品或遇到地區事件：住宅街的烏鴉、山岳地帶的落石、森林地帶的野狗、源二郎池滑落池中。移動到新區域也會做一次找人判定。原地探索找到新物品或遇到事件時，獲得 1 點經驗。<br>
       <b>物品</b>：基本 6 格，裝備攜行用腰包後可用 10 格。在所持品表按「裝備」或「換裝」來更換武器或防具，按「食用」吃掉一份食物。拖曳物品名稱旁的 ⠿ 可移動、交換或堆疊。將子彈拖到槍械可裝彈。可從指令區合成或丟棄物品。<br>
-      <b>回復</b>：不用做什麼，體力與耐力也會隨遊戲時間慢慢恢復（耐力每遊戲分鐘約 7.5、體力約 0.75；中毒時體力不自然恢復）。休息時更快：睡眠約每遊戲分鐘 22 耐力（約 13 遊戲分鐘睡滿），治療約每遊戲分鐘 4.5 體力，靜養兩者都回（只有診療所可以）。腹部負傷恢復減半，專心治療加倍。<span class="r">不到 4 遊戲分鐘就返回是沒有效果的</span>，快速遊玩模式啟用時，耐力消耗減半（奇數向上取整）。休息中會即時顯示可回復量，結束休息時入帳。睡覺時非常容易被偷襲。受傷後會出現「應急治傷」（50 耐力）。<br>
+      <b>回復</b>：不用做什麼，體力與耐力也會隨遊戲時間慢慢恢復（耐力每遊戲分鐘約 7.5、體力約 0.75；中毒時體力不自然恢復）。休息時更快：睡眠約每遊戲分鐘 22 耐力（約 13 遊戲分鐘睡滿），治療約每遊戲分鐘 4.5 體力，靜養兩者都回（只有診療所可以）。腹部負傷恢復減半，專心治療加倍。<span class="r">不到 4 遊戲分鐘就返回是沒有效果的</span>，省耐模式啟用時，耐力消耗減半（奇數向上取整，不改變時間速度）。休息中會即時顯示可回復量，結束休息時入帳。睡覺時非常容易被偷襲。受傷後會出現「應急治傷」（50 耐力）。<br>
       <b>特殊</b>：行動方針、隊伍、個人資料；在分校和廢校可以進福利社（錢只能靠殺人拿；部分商品要第 N 次禁區後才上架）。福利社賣的食物一般沒有毒。烹飪社、茶道社及佩戴毒物判定指南的玩家可以檢查毒物（耗耐力 30）。檢查後可點所持品名稱旁的 ⓘ 看該格結論。所有食物（含體耐雙回）都可以檢查；有些特殊物品無法驗。烹飪社、茶道社的下毒傷害為兩倍。身上有行動PC 就能駭入（資訊社成功率最高）。
       <h2>耐力</h2>耐力不夠就不能移動、探索，連攻擊都需要耐力。耐力是一切的本錢——吃得越多、睡得越安穩，能打的架就越多。
       <h2>戰鬥</h2>發現對方後，依先制判定（基本方針＋天氣）決定是你先出手，還是被對方偷襲。被攻擊的一方有一半機率反擊（專心治療、逃跑狀態不反擊），但<b>武器距離</b>要對得上：近戰（毆、劍、沒子彈的槍或弓）是近距離、投擲和有子彈的槍或弓是中距離、爆裂物是遠距離；距離不同就「不能反擊」。打倒對方可以拿走他的資金，也可以逐件拿取戰利品，拿夠了按「離開」。<br>
@@ -1240,7 +1241,7 @@
     let text = nearby ? '' : '對手已離開或倒下。';
     if (waiting) {
       const remain = Math.max(1, Math.ceil((opponent.nextAct - S.gt) / S.speed / 1000));
-      text = `剛交手過。對手下次行動約剩 ${mmss(remain * 1000)}${S.paused ? '（已暫停）' : '（實際時間）'}。${S.speed > 1 ? '等待結束自動切回 1×。' : ''}`;
+      text = `剛交手過。對手下次行動約剩 ${mmss(remain * 1000)}${S.paused ? '（已暫停）' : '（實際時間）'}。${S.speed > B.BASE_SPEED ? '等待結束自動切回 1×。' : ''}`;
     }
     attack.disabled = !nearby || !!waiting;
     for (const v of ['write', 'direct']) { const btn = $(`[data-act="battle"][data-value="${v}"]`); if (btn) btn.disabled = !nearby; }
@@ -1379,7 +1380,7 @@
       case 'news-filter': newsFilter = el.dataset.value; sub = null; render(true); break;
       case 'allnews': sub = 'allnews'; render(true); break;
       case 'decl': { const h = histEntry(); if (h && h.mine) { h.motto = clean(val('decl'), 40) || P().motto || ''; save(); toast('已寫進優勝者履歷'); } break; }
-      case 'spectate': S.spectate = true; S.speed = 30; S.paused = false; S.lastReal = Date.now(); view = 'news'; save(); render(); break;
+      case 'spectate': S.spectate = true; S.speed = B.speedFromLabel(B.SPECTATE_START_LABEL); // 標籤 120x（舊的 30x，t585u） S.paused = false; S.lastReal = Date.now(); view = 'news'; save(); render(); break;
     }
   });
   // 戰鬥畫面的「決定」共用 subok → 交給 battle
@@ -1628,7 +1629,7 @@
       view = 'front';
     }
   }
-  window.__br = { get S() { return S; }, set S(v) { S = v; }, get meta() { return meta; }, recordWin, render, por, statusPanel, eggPortrait, previewHtml, eggPreviewSrc, porPreview, ruleView, updatesView, newsView, teacherNewsLine, splitSentences, brEnding, go: v => { view = v; if (view === 'game' && (!S || S.over)) view = S ? 'end' : 'front'; render(); } };
+  window.__br = { get S() { return S; }, set S(v) { S = v; }, get meta() { return meta; }, recordWin, render, por, statusPanel, eggPortrait, speedBar, previewHtml, eggPreviewSrc, porPreview, ruleView, updatesView, newsView, teacherNewsLine, splitSentences, brEnding, go: v => { view = v; if (view === 'game' && (!S || S.over)) view = S ? 'end' : 'front'; render(); } };
   render();
   setInterval(loop, 250);
 })();

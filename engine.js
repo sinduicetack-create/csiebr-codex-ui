@@ -6,6 +6,10 @@
 // 顯示時鐘倍率 K=4：內部時間（AI 間隔、休息、駭入時限…）完全不變，只是畫面上的遊戲時鐘走 4 倍快。
 // 內部每 30 分鐘一波 → 顯示每 2 小時一波：20:00 開局、22:00／00:00／02:00／04:00／06:00 公告、08:00 全島封鎖。現實時間不變。
 const CLOCK_K = 4;
+// 速度列的標籤（t585u）：標籤 ＝ 顯示時鐘相對現實的倍率。內部倍率 s.speed ＝ 標籤 ÷ 4，所以新的 1x ＝ 內部 0.25 ＝ 顯示時鐘與現實同步；新的 4x ＝ 舊的 1x；新的 240x ＝ 舊的 60x。
+const SPEED_LABELS = [1, 4, 20, 80, 240], SPECTATE_SPEED_LABELS = [40, 120, 240], SPECTATE_START_LABEL = 120;
+const BASE_SPEED = 1 / CLOCK_K; // 新的 1x（內部倍率）
+const speedLabel = speed => speed * CLOCK_K, speedFromLabel = label => label / CLOCK_K;
 // 程式解除碼：金發死後，顯示時間 6 小時內沒人使用 → 政府安全警報（流局）。顯示 6 小時 ＝ 360 顯示分鐘 ÷ K ＝ 90 內部分鐘；剩最後 1 小時（顯示）時再提醒一次。
 const CODE_NAME = '程式解除碼';
 const CODE_ALARM_DISPLAY_HOURS = 6;
@@ -181,7 +185,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     reg = reg || {};
     if (reg.seed !== undefined) R = mulberry(reg.seed);
     const s = {
-      v: 2, diff: reg.diff || 'normal', speed: 1, paused: false, autoPause: true, gt: 0, lastReal: Date.now(),
+      v: 2, diff: reg.diff || 'normal', speed: BASE_SPEED, paused: false, autoPause: true, /* 新局預設新的 1x（現實時間，t585u） */ gt: 0, lastReal: Date.now(),
       st: [], pi: 0, ground: D.AREAS.map(() => []), traps: D.AREAS.map(() => []), forb: [], sched: [], wave: 0,
       weather: ri(0, 5), news: [], chat: [], log: [], lg: 0, pend: null, over: null, final: null, spectate: false,
       nextChat: ri(1, 3) * MIN, replyAt: 0, rev: 1, recruits: [], radar: null, round: reg.round || 1,
@@ -327,7 +331,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       if (a.rest) a.rest.fastMs = (a.rest.fastMs || 0) + fastRestOverlap(s, a.rest);
     }
     s.fastPlay = on ? { from: s.gt, until: s.gt + FAST_PLAY_MINUTES * MIN } : null;
-    news(s, on ? '快速遊玩模式啟用。耐力消耗減半。' : '快速遊玩模式已關閉。', 'sys');
+    news(s, on ? '省耐模式啟用。耐力消耗減半（不改變時間速度）。' : '省耐模式已關閉。', 'sys');
   }
   // ---------- 連鬥 ----------
   const RENGO_AT = 10; // 剩下 10 人以下進入連鬥：可以連續攻擊同一個對手
@@ -2221,11 +2225,11 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     if (s.paused) { s.lastReal = now; return; }
     const dt = Math.max(0, now - s.lastReal); s.lastReal = now;
     const speed = s.speed, start = s.gt;
-    const waiting = speed > 1 ? battleWaitingOpponent(s) : null;
+    const waiting = speed > BASE_SPEED ? battleWaitingOpponent(s) : null;
     const waitFinished = () => battleWaitingOpponent(s) !== waiting;
     advance(s, start + dt * speed, waiting ? waitFinished : undefined);
     if (waiting && waitFinished()) {
-      s.speed = 1;
+      s.speed = BASE_SPEED; // 切回新的 1x（t585u）
       if (!s.over) {
         plog(s, '戰鬥等待結束，時間速度切回 1×。', 'g');
         const remaining = Math.max(0, dt - (s.gt - start) / speed);
@@ -2234,14 +2238,14 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       return;
     }
     const p = P(s), rest = p.rest;
-    if (s.over || s.speed === 1 || !rest || rest.speedReset ||
+    if (s.over || s.speed <= BASE_SPEED || !rest || rest.speedReset ||
         !['治療', '睡眠', '靜養'].includes(rest.type)) return;
     const gain = restGain(s, p);
     if (gain.el < MINREST) return;
     if (rest.type !== '睡眠' && p.hp + gain.hp < p.mhp) return;
     if (rest.type !== '治療' && p.sta + gain.sta < p.msta) return;
     rest.speedReset = true;
-    s.speed = 1;
+    s.speed = BASE_SPEED; // 切回新的 1x（t585u）
     plog(s, `${rest.type}已達可回復的上限，時間速度切回 1×。`, 'g');
   }
 
@@ -2563,7 +2567,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     setTune: o => { if (o.PACE) PACE = o.PACE; if (o.BOW_ATT !== undefined) BOW_ATT = o.BOW_ATT; if (o.DMG_PACE) DMG_PACE = o.DMG_PACE; if (o.LATE_AGG) LATE_AGG = o.LATE_AGG; if (o.END_AGG) END_AGG = o.END_AGG; if (o.LATE_EX) LATE_EX = o.LATE_EX; if (o.LATE_INT) LATE_INT = o.LATE_INT; if (o.FIND_LATE) FIND_LATE = o.FIND_LATE; if (o.FIND_END) FIND_END = o.FIND_END; }, checkEnd, HACK_WINDOW, HACK_TIME, doHack, findChance, chkpnt, chkpnt2, NPC_SPEC, hackChance, hasLaptop, hackActive, D, MIN, WAVE, COST, MINREST, DIFF, newGame, advance, tick, C, clock, hm, full, alive, inArea, nextExp, safeAreas, nextWaveAreas,
     waveTime, lootOptions, wname, wkind, ATKNAME, KILLV, restGain, restRate, P, isFood, isPoisonTool, isLethalFood, isUncheckableFood, shopKeepsPoison, _triggerHack: triggerHack, _useDeathNote: useDeathNote, _lightWrite: lightWrite, _instaKill: instaKill, _encounter: encounter, coupCause, coupJoke, lightPraise, _presidentRumor: presidentRumor, itemNote, DIRECT_CHARS, DIRECT_KNIFE, isGun, isBow, isAmmo, ammoOf, profOf, BOW_BREAK, LIGHT_NOTE, _dnRoll: dnRoll, CLOCK_K, HOUR_FAIL_MINUTES, hourWindow, skyBand, areaDesc, SKY_BANDS, passiveRegen, REGEN_STA, REGEN_HP, REST_STA, REST_HP, FAST_REST_MULT, isPoisonableFood, poisonInspect, DIG_POOL, hasBRMap, isNoteArea, noteHintText, _randomPoolItem: randomPoolItem, isWeapon, isArmor, directEquipPlan, canUseFound, power, freeSlot,
     schoolOpen, story, CODE_NAME, CODE_ALARM_MIN, CODE_WARN_MIN, clockCn, _presidentFalls: presidentFalls, _onTeacherDown: onTeacherDown, maybeSpawnFake, _die: die, _useItem: useItem, isCode,
-    setRng: f => { R = f; }, winnerRecord, _mkItem: mkItem, _pickupNew: pickupNew, SEAT, seatCls, seatNo, fastPlayOn, setFastPlay, FAST_PLAY_MINUTES, staminaCost, moveCostRange, bagOperation, duelItems, shopUseCount, battleWaitingOpponent, rengo, RENGO_AT, mulberry, _fight: fight, _strike: strike, _wantAttack: wantAttack, _aiRengo: aiRengo, _aiShop: aiShop, shopOpen, canCheckPoison, wkind, isRanged, pcOf
+    SPEED_LABELS, SPECTATE_SPEED_LABELS, SPECTATE_START_LABEL, BASE_SPEED, speedLabel, speedFromLabel, setRng: f => { R = f; }, winnerRecord, _mkItem: mkItem, _pickupNew: pickupNew, SEAT, seatCls, seatNo, fastPlayOn, setFastPlay, FAST_PLAY_MINUTES, staminaCost, moveCostRange, bagOperation, duelItems, shopUseCount, battleWaitingOpponent, rengo, RENGO_AT, mulberry, _fight: fight, _strike: strike, _wantAttack: wantAttack, _aiRengo: aiRengo, _aiShop: aiShop, shopOpen, canCheckPoison, wkind, isRanged, pcOf
   };
   if (typeof module !== 'undefined') module.exports = G.BR;
 })(typeof window !== 'undefined' ? window : globalThis);

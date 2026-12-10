@@ -8,7 +8,7 @@ const clearStartPresident = s => { if (s.presidentDeadStart) { s.presidentDeadSt
 // 1. 太快返回沒有效果；睡夠就回滿
 { const s = fresh(); const p = B.P(s); C.move(s, 0); s.pend = null; p.sta = 10; C.rest(s, '睡眠'); s.gt += 30000; C.restReturn(s); ok(p.sta === 10, '睡 30 秒就返回 → 沒有回復');
   C.rest(s, '睡眠'); s.speed = 1; s.paused = false; s.lastReal = 0; B.tick(s, 4 * MIN); C.restReturn(s); ok(p.sta >= 285, '睡 4 內部分鐘（顯示 16 分）→ 耐力幾乎回滿 (' + p.sta + ')');
-  p.hp = 30; C.rest(s, '治療'); s.lastReal = s.gt; B.tick(s, s.gt + 4 * MIN); C.restReturn(s); ok(p.hp >= 95 && p.hp <= 100, '治療 4 內部分鐘（被動＋休息）回到接近滿血 (30→' + p.hp + ')'); }
+  p.hp = 30; C.rest(s, '治療'); s.speed = 1; s.lastReal = s.gt; B.tick(s, s.gt + 4 * MIN); C.restReturn(s); ok(p.hp >= 95 && p.hp <= 100, '治療 4 內部分鐘（被動＋休息）回到接近滿血 (30→' + p.hp + ')'); }
 // 2. 耐力不足不能行動
 { const s = fresh(); const p = B.P(s); C.move(s, 0); s.pend = null; p.sta = 5; const a = p.area; C.move(s, 1); ok(p.area === a, '耐力 5 時無法移動'); C.explore(s); ok(p.sta === 5, '耐力 5 時無法探索'); }
 // 3. 原版合成：誰都能合成（輕油＋肥料→火藥；行動電話＋PowerBook→行動PC）
@@ -1170,5 +1170,39 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
       const lines = h.replace(/<br>|<\/div>|<div[^>]*>/g, '\n').replace(/<[^>]+>/g, '').split('\n'); ok(h.includes('<br>') && lines.every(l => !/。(?![」』）)]*$)/.test(l.trim())), '政變結局：每個「。」後面都換行（行中不再有「。」）');
       ok(B.D.STORY.endings.coup.lines.length > 0 && raw.includes('就像BR法本身就是個笑話'), '劇情文字本身沒有被改動（只改顯示）'); }
   }
+}
+// t585u：速度列標籤 1x/4x/20x/80x/240x（內部倍率＝標籤÷4）、新局預設 1x、自動切回 1x、觀戰 120x、省耐模式
+{ ok(JSON.stringify(B.SPEED_LABELS) === '[1,4,20,80,240]' && B.BASE_SPEED === 0.25 && B.CLOCK_K === 4, '速度列標籤 1/4/20/80/240，新的 1x＝內部 0.25，K=4 不變');
+  ok(B.SPEED_LABELS.map(B.speedFromLabel).join() === '0.25,1,5,20,60' && B.speedLabel(60) === 240 && B.speedLabel(1) === 4, '標籤↔內部倍率：新 4x＝舊 1x、新 240x＝舊 60x');
+  { const s = fresh({ seed: 91 }); ok(s.speed === 0.25, '新局預設是新的 1x（內部 0.25）');
+    s.paused = false; s.lastReal = 0; const c0 = B.clock(s); B.tick(s, 60000); ok(B.clock(s) === '20:01:00' && c0 === '20:00:00', '新的 1x：現實 60 秒 → 顯示時鐘走 60 秒（' + c0 + ' → ' + B.clock(s) + '）');
+    const s4 = fresh({ seed: 92 }); s4.speed = B.speedFromLabel(4); s4.paused = false; s4.lastReal = 0; B.tick(s4, 60000); ok(B.clock(s4) === '20:04:00', '新的 4x（＝舊 1x）：現實 60 秒 → 顯示 4 分鐘');
+    const s240 = fresh({ seed: 93 }); s240.speed = B.speedFromLabel(240); s240.paused = false; s240.lastReal = 0; B.tick(s240, 10000); ok(B.clock(s240) === '20:40:00', '新的 240x（＝舊 60x）：現實 10 秒 → 顯示 40 分鐘'); }
+  { // 休息補滿 → 自動切回新的 1x
+    const s = fresh({ seed: 94 }); const p = B.P(s); C.move(s, 0); s.pend = null; s.st.forEach(a => { if (!a.isP) a.nextAct = 1e12; }); p.sta = 10; C.rest(s, '睡眠');
+    s.speed = B.speedFromLabel(20); s.paused = false; s.lastReal = 0; B.tick(s, 60000);
+    ok(s.speed === B.BASE_SPEED && p.rest && p.rest.speedReset && s.log.some(l => String(l.x).includes('時間速度切回 1×')), '睡眠補滿：速度自動切回新的 1x'); }
+  { // 戰鬥等待結束 → 自動切回新的 1x
+    const s = fresh({ seed: 4 }); const p = B.P(s); const g = s.st.find(a => a.alive && !a.npc && a !== p); g.area = p.area; s.pend = null; B._encounter(s, p, g, false);
+    C.attack(s); s.pend = { type: 'enc', eid: g.id, lines: [] };
+    const waiting = !!B.battleWaitingOpponent(s);
+    s.speed = B.speedFromLabel(20); s.paused = false; s.lastReal = 0; B.tick(s, 600000);
+    ok(waiting && s.speed === B.BASE_SPEED && s.log.some(l => String(l.x).includes('戰鬥等待結束，時間速度切回 1×')), '戰鬥等待結束：速度自動切回新的 1x'); }
+  ok(JSON.stringify(B.SPECTATE_SPEED_LABELS) === '[40,120,240]' && B.speedFromLabel(B.SPECTATE_START_LABEL) === 30 && B.SPECTATE_START_LABEL === 120, '觀戰速度 40/120/240x，開始觀戰 120x（＝舊 30x）');
+  { const fe = () => ({ style: {}, className: '', textContent: '', innerHTML: '', classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, appendChild() {}, append() {}, remove() {}, setAttribute() {}, addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } });
+    const fd = { addEventListener() {}, querySelector() { return fe(); }, querySelectorAll() { return []; }, getElementById() { return fe(); }, createElement: fe, hidden: false, body: fe(), head: fe(), documentElement: fe() };
+    const w4 = { BR: B, BRDATA: B.D, addEventListener() {}, location: { search: '', hash: '' }, scrollTo() {}, matchMedia() { return { matches: false, addEventListener() {} }; }, innerWidth: 1200, innerHeight: 800 };
+    const st4 = {}; const ls4 = { getItem: k => (k in st4 ? st4[k] : null), setItem: (k, v) => { st4[k] = String(v); }, removeItem: k => { delete st4[k]; } };
+    let UI4 = null; try { (new Function('window', 'document', 'localStorage', 'navigator', require('fs').readFileSync(require('path').join(__dirname, '..', 'ui.js'), 'utf8'))(w4, fd, ls4, { userAgent: 'node' })); UI4 = w4.__br; } catch (e) { ok(false, 'ui.js 載入失敗(t585u)：' + e.message); }
+    if (UI4) { const s = fresh({ seed: 95 }); UI4.S = s; const bar = UI4.speedBar();
+      const labels = [...bar.matchAll(/data-speed="([\d.]+)"[^>]*>(\d+)x</g)].map(m => m[2] + '@' + m[1]);
+      ok(labels.join(' ') === '1@0.25 4@1 20@5 80@20 240@60', '速度列：標籤 1/4/20/80/240x，按鈕值是內部倍率（' + labels.join(' ') + '）');
+      ok(/data-speed="0.25" class="on"/.test(bar), '速度列：新局預設選中 1x');
+      ok(bar.includes('省耐模式') && !bar.includes('快速遊玩'), '速度列：「快速遊玩模式」已改名「省耐模式」');
+      const rule = UI4.ruleView();
+      ok(rule.includes('速度 1x 時，遊戲時鐘與現實同步') && rule.includes('1x／4x／20x／80x／240x') && !rule.includes('比現實快 4 倍') && !rule.includes('5x／20x／60x'), '說明書時間：1x 與現實同步，選項 1x～240x');
+      ok(!rule.includes('快速遊玩'), '說明書沒有舊名「快速遊玩」'); }
+  { const src = ['ui.js', 'data.js'].map(f => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8')).join('\n'); ok(!src.includes('快速遊玩'), 'ui.js／data.js 不再出現「快速遊玩」'); }
+}
 }
 console.log(fails ? `${fails} FAILED` : 'ALL UNIT CHECKS PASSED'); process.exit(fails ? 1 : 0);
