@@ -1405,31 +1405,19 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     if (s.pend?.type === 'corpse' || s.pend?.type === 'loot') s.pend = null;
   }
 
-  function scanMilitaryRadar(s, a, it) {
-    a.radarReady = true;
+  function scanRadar(s, a, it) {
     if (!a.isP) return;
-    const basic = it.n === '簡易軍用雷達' || it.n === '簡易雷達●改';
-    if (basic) {
-      const occupied = inArea(s, a.area).some(other => other !== a);
-      plog(s, `${it.n}：${D.AREAS[a.area].n}${occupied ? '有其他活人' : '沒有其他活人'}。`, 'g');
-      if (occupied) return;
+    const island = it.n === '簡易軍用雷達●改' || it.n === '簡易雷達●改' || it.n === '■軍用雷達■';
+    const center = D.AREAS[a.area].c;
+    const counts = D.AREAS.map(area => island || (
+      Math.abs(area.c.charCodeAt(0) - center.charCodeAt(0)) <= 1 &&
+      Math.abs(Number(area.c.slice(2)) - Number(center.slice(2))) <= 1
+    ) ? 0 : null);
+    for (const other of alive(s)) {
+      if (other !== a && !other.gone && counts[other.area] != null) counts[other.area]++;
     }
-    const position = area => [area.c.charCodeAt(0), Number(area.c.slice(2))];
-    const [row, col] = position(D.AREAS[a.area]);
-    const counts = D.AREAS.map((area, i) => {
-      const [r, c] = position(area);
-      return Math.abs(r - row) <= 1 && Math.abs(c - col) <= 1 ? inArea(s, i).filter(other => other !== a).length : null;
-    });
-    if (basic) {
-      const neighbors = D.AREAS.flatMap((area, i) => i !== a.area && counts[i] !== null
-        ? [`${area.n}（${area.c}）${counts[i] ? '有活人' : '無活人'}`]
-        : []);
-      plog(s, neighbors.length ? `周圍九宮格：${neighbors.join('、')}。` : '周圍九宮格沒有其他可探索的地區。', 'g');
-      return;
-    }
-    s.radar = { t: s.gt, counts, nearby: true };
-    const contacts = D.AREAS.filter((_, i) => counts[i] > 0).map(area => `${area.n}（${area.c}）`);
-    plog(s, contacts.length ? `九宮格內有活人的地區：${contacts.join('、')}。` : '附近九宮格沒有偵測到其他活人。', 'g');
+    s.radar = { t: s.gt, counts, nearby: !island, item: it.n };
+    plog(s, `${it.n}：已掃描${island ? '全島' : '周圍九宮格'}。`, 'g');
   }
 
   const fortunes = [
@@ -1476,13 +1464,20 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     return target;
   }
   const canClubPoison = (a, item) => autoPoison(a) && isPoisonableFood(item) && !item.p;
-  function applyFoodPoison(s, a, f, tool) {
-    f.p = 1;
-    f.pb = a.id;
-    f.poisonPower = tool?.n === '幽靈的毒藥' || autoPoison(a) ? 2 : a.eq.DO?.n === '毒物說明書' ? 1.5 : 1;
-    delete f.poisonChecked;
-    if (autoPoison(a)) { a.exp += 10; levelCheck(s, a, null); }
-    if (a.isP) plog(s, `在 ${f.n} 裡下了毒……可以丟在地上當誘餌，或帶在身上。`, 'y');
+  function applyFoodPoison(s, a, target, tool) {
+    const f = a.items[target];
+    const clubBonus = autoPoison(a);
+    const transforms = !tool && clubBonus && f.n === '大天使的氣息';
+    if (transforms) {
+      a.items[target] = mkItem('大天兵的氣息', { d: f.d });
+    } else {
+      f.p = 1;
+      f.pb = a.id;
+      f.poisonPower = tool?.n === '幽靈的毒藥' || clubBonus ? 2 : a.eq.DO?.n === '毒物說明書' ? 1.5 : 1;
+      delete f.poisonChecked;
+    }
+    if (clubBonus) { a.exp += 10; levelCheck(s, a, null); }
+    if (a.isP) plog(s, transforms ? '大天使的氣息變成了大天兵的氣息。' : `在 ${f.n} 裡下了毒……可以丟在地上當誘餌，或帶在身上。`, 'y');
   }
   function useItem(s, a, idx, target, it = a.items[idx]) {
     if (!it) return;
@@ -1515,7 +1510,8 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
         if (it.d <= 0) return say('軍用雷達沒電了。與電池合成可補充使用次數。');
         it.d--;
       }
-      scanMilitaryRadar(s, a, it);
+      a.radarReady = true;
+      scanRadar(s, a, it);
       return;
     }
     switch (it.n) {
@@ -1551,8 +1547,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       case '簡易雷達': case '雷達': {
         if (it.d <= 0) return say('沒有電了……');
         it.d--;
-        if (it.n === '雷達') { const counts = D.AREAS.map((_, i) => inArea(s, i).filter(o => o !== a).length); if (a.isP) s.radar = { t: s.gt, counts }; return say('雷達顯示了各區域的人數。（請看地圖頁）', 'g'); }
-        const n = inArea(s, a.area).filter(o => o !== a).length; return say(`這個區域裡，除了你還有 ${n} 個人。`, 'g');
+        return scanRadar(s, a, it);
       }
       case '電池': case '雷達用電池': {
         const pc = pcOf(a), r = a.items.find(x => x && (x.n === '雷達' || x.n === '簡易雷達'));
@@ -1564,7 +1559,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
         const f = a.items[ti];
         if (!f || !isPoisonableFood(f)) return say('沒有可以下毒的食物。');
         used();
-        applyFoodPoison(s, a, f, it);
+        applyFoodPoison(s, a, ti, it);
         return;
       }
     }
@@ -1742,7 +1737,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     if (a.pers === 'poisoner' || (autoPoison(a) && R() < 0.3)) {
       const ti = a.items.findIndex(x => isPoisonableFood(x) && !x.p);
       if (ti >= 0) {
-        if (canClubPoison(a, a.items[ti])) applyFoodPoison(s, a, a.items[ti]);
+        if (canClubPoison(a, a.items[ti])) applyFoodPoison(s, a, ti);
         else { const pi = a.items.findIndex(isPoisonTool); if (pi >= 0) useItem(s, a, pi, ti); }
       }
     }
@@ -2369,7 +2364,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       if (!ready(s)) return;
       const p = P(s), item = p.items[target];
       if (!canClubPoison(p, item)) return;
-      begin(s); applyFoodPoison(s, p, item);
+      begin(s); applyFoodPoison(s, p, target);
     },
     combine(s, idxs) { if (!ready(s)) return; begin(s); combine(s, P(s), idxs); },
     organize(s, i, j) {

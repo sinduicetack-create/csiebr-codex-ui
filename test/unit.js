@@ -209,6 +209,46 @@ const pc = () => ({ n: '行動PC', k: 'Y', e: 1, d: 30 });
   C.buy(s, ci, ii, 1); ok(p.money === 500 && p.items.filter(x => x && x.n === '圓形罐頭')[0].d === 3, '錢不夠就買不了');
   const ai = s.st.find(a => !a.isP && !a.npc && a.alive); ai.area = D.SCHOOL; ai.money = 3000; ai.items = [null, null, null, null, null];
   ok(B._aiShop(s, ai) && ai.items.some(x => x && x.n === '圓形罐頭' && x.d === 3) && ai.money === 0, '電腦同學有錢也會回分校囤圓形罐頭'); }
+// 雷達掃描使用實際地圖座標，保留使用當下的學生人數。
+for (const name of ['簡易雷達', '簡易軍用雷達', '簡易雷達●改', '簡易軍用雷達●改', '雷達', '■軍用雷達■']) {
+  for (const center of ['D-6', 'A-2']) {
+    const s = fresh(), p = B.P(s);
+    const area = D.AREAS.findIndex(a => a.c === center);
+    const others = s.st.filter(a => !a.isP);
+    for (const actor of others) actor.alive = false;
+    p.area = area;
+    s.pend = null;
+    s.forb.push(area);
+    for (const actor of others.slice(0, 6)) Object.assign(actor, { area, alive: true });
+    others[2].alive = false;
+    others[3].gone = true;
+    others[4].npc = 'soldier';
+    others[5].area = -1;
+    const item = B._mkItem(name), charge = item.d;
+    p.items[0] = item;
+    C.use(s, 0);
+    const island = name.endsWith('●改') || name === '■軍用雷達■', snapshot = s.radar;
+    const nearby = D.AREAS.map(a => Math.abs(a.c[0].charCodeAt(0) - center.charCodeAt(0)) <= 1 &&
+      Math.abs(Number(a.c.slice(2)) - Number(center.slice(2))) <= 1);
+    const expected = nearby.map((near, i) => i === area ? 2 : (island || near ? 0 : null));
+    others[0].alive = false;
+    ok(snapshot?.t === s.gt && JSON.stringify(snapshot.counts) === JSON.stringify(expected) && snapshot.nearby === !island,
+      name + ' ' + center + '：掃描順序、0 人、禁區、排除本人、死者、離場與政府方，數字保留快照');
+    ok(item.d === (charge < 0 ? charge : charge - 1) && !!p.radarReady === (name.includes('軍用') || island),
+      name + '：維持耗電與探索效果');
+    if (charge >= 0) {
+      item.d = 0;
+      C.use(s, 0);
+      ok(s.radar === snapshot, name + '：沒電不覆蓋掃描結果');
+    } else {
+      C.use(s, 0);
+      ok(s.radar !== snapshot && s.radar.counts.length === D.AREAS.length &&
+        s.radar.counts.every(Number.isInteger) && s.radar.counts[area] === 1 &&
+        p.items[0] === item && item.d === charge, name + '：連續掃描全島並更新快照，不耗電');
+    }
+  }
+}
+
 // 驗毒／下毒：一般體耐雙回可下毒也可驗；惡作劇物無法驗；福利社食物保證無毒
 { const s = fresh(); const p = B.P(s); C.move(s, 0); s.pend = null;
   p.eq.DA = B._mkItem('毒物判定指南'); p.sta = 300; p.items = [B._mkItem('咖哩飯'), B._mkItem('毒藥'), null, null, null];
@@ -1319,6 +1359,40 @@ function equipDirect(s) { const p = B.P(s); C.use(s, p.items.findIndex(it => it?
     C.clubPoison(s,0);C.clubPoison(s,0);C.clubPoison(s,2);C.clubPoison(s,-1);C.clubPoison(s,1);
     const right=p.items[0].p===1&&p.items[1].p===1&&p.items[0].pb===p.id&&p.items[0].poisonPower===2&&p.exp===20;
     ok((name==='化學社'?p.exp===0&&!p.items[0].p&&!p.items[1].p:right)&&p.sta===0&&p.items[2].pb===undefined&&p.items.filter(Boolean).length===3,name+'不消耗毒藥的兩次投毒與限制：不能重複、不能對特殊物品下毒');
+  }
+  for (const club of ['烹飪社', '茶道社']) {
+    const [s, p] = make(club);
+    const angel = () => B._mkItem('大天使的氣息', { d: 1, poisonChecked: true });
+    p.items = [angel(), B._mkItem('毒藥'), null, null, null];
+    const stamina = p.sta;
+    C.clubPoison(s, 0);
+    C.clubPoison(s, 0);
+    ok(JSON.stringify(p.items[0]) === JSON.stringify(B._mkItem('大天兵的氣息', { d: 1 })) &&
+      p.exp === 10 && p.sta === stamina && p.items[1]?.n === '毒藥', club + '用社團技能轉換道具、保留份數、只獎勵一次');
+    C.use(s, 0);
+    ok(!p.alive && p.cause === 'doomFood', club + '轉換的道具保留既有即死效果');
+
+    const [toolSave, toolPlayer] = make(club);
+    toolPlayer.items = [angel(), B._mkItem('毒藥'), null, null, null];
+    C.use(toolSave, 1, 0);
+    ok(toolPlayer.items[0].n === '大天使的氣息' && toolPlayer.items[0].p === 1 && toolPlayer.exp === 10,
+      club + '使用毒藥道具仍走原本的投毒流程');
+
+    const [aiSave] = make(club);
+    for (const actor of aiSave.st) actor.nextAct = Infinity;
+    const ai = aiSave.st.find(actor => !actor.isP && !actor.npc);
+    Object.assign(ai, { club, pers: 'poisoner', area: D.SCHOOL, items: [angel(), null, null, null, null], nextAct: aiSave.gt + 1000, exp: 0 });
+    ai.hp = ai.mhp;
+    ai.sta = ai.msta;
+    B.advance(aiSave, ai.nextAct);
+    ok(ai.items[0]?.n === '大天兵的氣息' && ai.items[0].d === 1 && !ai.items[0].p && ai.exp === 10,
+      club + 'NPC 的社團技能也會轉換成同一道具');
+  }
+  {
+    const [s, p] = make('化學社');
+    p.items[0] = B._mkItem('大天使的氣息');
+    C.clubPoison(s, 0);
+    ok(p.items[0].n === '大天使的氣息' && !p.items[0].p && p.exp === 0, '其他社團無法用社團技能轉換大天使的氣息');
   }
   const search=(club,roll,ground=0,trap=0,move=false)=>{
     const [s,p]=make(club);p.pol=0;const ar=D.AREAS[0];s.weather=D.WEATHERS.findIndex(w=>w.f===0);s.traps[0]=Array.from({length:trap},()=>({n:'捕獸夾',e:1,owner:p.id}));
