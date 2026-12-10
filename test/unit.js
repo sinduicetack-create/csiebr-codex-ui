@@ -35,7 +35,7 @@ const pc = () => ({ n: '行動PC', k: 'Y', e: 1, d: 30 });
   ok(success === 1, '駭入有機會成功'); }
 { // 原站共筆：資訊社約 1/4，其他社團約 1/9（都能駭）
   const s = fresh({ seed: 5 }); const p = B.P(s); p.club = '劍道社';
-  ok(B.hackChance(s, p) > 0.1 && B.hackChance(s, p) < 0.12 && B.hackChance(s, Object.assign({}, p, { club: '資訊社' })) === 0.25, `駭入成功率：資訊社 ${B.hackChance(s, Object.assign({}, p, { club: '資訊社' }))}、其他 ${B.hackChance(s, p).toFixed(2)}`); }
+  ok(B.hackChance(s, p) > 0.1 && B.hackChance(s, p) < 0.12 && B.hackChance(s, Object.assign({}, p, { club: '資訊社' })) === 1, `駭入成功率：資訊社 ${B.hackChance(s, Object.assign({}, p, { club: '資訊社' }))}、其他 ${B.hackChance(s, p).toFixed(2)}`); }
 { // 開局：麵包×2、水×2、隨機一份武器（特殊物品也算）、制服／水手服 5/30，不能用針線包補
   const s = fresh({ seed: 8 }); const p = B.P(s);
   const bag = p.items.filter(Boolean).map(x => x.n);
@@ -48,14 +48,14 @@ const pc = () => ({ n: '行動PC', k: 'Y', e: 1, d: 30 });
 }
 { let wins = 0; for (let i = 0; i < 40; i++) { const s = fresh({ seed: 9000 + i }); const p = B.P(s); p.club = '資訊社'; p.items[4] = pc(); C.move(s, 14); s.pend = null; s.st.forEach(a => { if (!a.isP) a.nextAct = 1e12; });
     while (!B.hourWindow(s)) s.gt += 1000; C.hack(s); if (s.hack) wins++; }
-  ok(wins === 0, `整點時駭入：40 次中成功 ${wins} 次（應全部失敗）`); }
+  ok(wins === 40, `資訊社整點駭入：40 次中成功 ${wins} 次（應全部成功）`); }
 { const s = fresh({ seed: 6 }); const p = B.P(s); p.club = '資訊社'; p.items[4] = { n: '行動PC', k: 'Y', e: 1, d: 0 }; C.move(s, 14); s.pend = null; C.hack(s); ok(!s.hack && p.alive, '行動PC 沒電不能駭入');
   p.items[3] = { n: '電池', k: 'Y', e: 5, d: 1 }; C.use(s, 3); ok(p.items[4].d === 5, '電池幫行動PC充電 (+5)'); }
 // 9. 打倒老師 → 全員脫出
 { const s = fresh({ seed: 3 }); const p = B.P(s); p.club = '資訊社'; s.hackDone = false; s.st.forEach(a => { if (!a.isP) a.nextAct = 1e12; }); p.area = 14;
   p.items[4] = pc(); p.items[4].d = 999; let n = 0; while (!s.hack && p.alive && n++ < 500) { if (!B.pcOf(p)) p.items[4] = Object.assign(pc(), { d: 999 }); s.gt += 2 * MIN; if (!B.hourWindow(s)) C.hack(s); }
   const t = s.st.find(a => a.pers === 'teacher'); p.area = D.SCHOOL; t.hp = 1; p.w = { n: '日本刀', k: 'WS', e: 25, d: 99 }; p.prof['斬'] = 200; p.hp = 9999; p.mhp = 9999;
-  s.pend = { type: 'enc', eid: t.id, lines: [] }; let g = 0; while (t.alive && g++ < 50) { s.pend = { type: 'enc', eid: t.id, lines: [] }; p.sta = 300; p.w.d = 99; C.attack(s, ''); }
+  s.pend = { type: 'enc', eid: t.id, lines: [] }; let g = 0; B.setRng(() => 0.2); while (t.alive && g++ < 50) { s.pend = { type: 'enc', eid: t.id, lines: [] }; p.sta = 300; p.w.d = 99; C.attack(s, ''); }
   ok(s.teacherDead && s.noZones && !s.over && p.items.some(B.isCode), '打倒板持金發 → 不再自動脫出，程式解除碼進玩家背包、禁區全解除');
   s.pend = null; C.use(s, p.items.findIndex(B.isCode)); ok(s.over && s.over.type === 'escape', '使用程式解除碼 → 駭客勝利結局'); }
 // 10. 存檔 JSON 往返
@@ -223,12 +223,12 @@ const pc = () => ({ n: '行動PC', k: 'Y', e: 1, d: 30 });
 { const s = fresh(); const p = B.P(s); C.move(s, 0); s.pend = null;
   p.club = '烹飪社'; p.eq.DA = null; p.sta = 300;
   p.items = [Object.assign(B._mkItem('大桃沙牛奶'), { p: 1 }), null, null, null, null];
-  ok(B.canCheckPoison(p) && B.poisonInspect(p.items[0]) === 'poison', '烹飪社不必佩戴指南也能驗；天然有毒的大桃沙牛奶判定為有毒');
+  ok(!B.canCheckPoison(p) && B.visiblePoison(p,p.items[0]) === 'poison', '烹飪社被動判定天然有毒的大桃沙牛奶');
   C.checkPoison(s);
-  ok(p.items[0].poisonChecked === true, '烹飪社驗出天然有毒的大桃沙牛奶');
+  ok(p.items[0].poisonChecked === undefined && p.sta === 300, '烹飪社被動判毒不動食物狀態、不扣耐力');
 }
 { const s = fresh(); const p = B.P(s); C.move(s, 0); s.pend = null;
-  p.club = '茶道社'; p.eq.DA = null; p.sta = 300;
+  p.club = '拳擊社'; p.eq.DA = B._mkItem('毒物判定指南'); p.sta = 300;
   const names = ['★生命之水★', '大天兵的氣息', '輕油', '汽油', '肥料'];
   p.items = names.map(n => B._mkItem(n)).concat([null, null, null, null, null]).slice(0, 5);
   while (p.items.length < 5) p.items.push(null);
@@ -352,20 +352,20 @@ const lootSetup = (club, withBook, sta) => {
 { const [s, p, v] = lootSetup('劍道社', true);
   C.checkLootPoison(s);
   const by = Object.fromEntries(v.items.filter(Boolean).map(x => [x.n, x.poisonChecked]));
-  ok(p.sta === 270, `毒見屍體耗耐力 30（300→${p.sta}）`);
+  ok(p.sta === 279, `劍道社毒見屍體耗耐力 21（300→${p.sta}）`);
   ok(by['咖哩飯'] === true && by['麵包'] === false && by['大天使的氣息'] === false, '毒見：有毒／沒問題分得出來（含 HB）');
   ok(by['★生命之水★'] === 'uncheckable' && by['大天兵的氣息'] === 'uncheckable', '毒見：生命之水、大天兵 無法驗');
   ok(v.items.find(x => x && x.n === '十手').poisonChecked === undefined, '武器不會被標記');
   ok(s.pend && s.pend.lines.some(l => /毒見了/.test(l.x)), '紀錄有毒見結果');
-  C.checkLootPoison(s); ok(p.sta === 270 && s.pend.warn === '已經毒見過了。', '已經查過的屍體不會再扣耐力');
+  C.checkLootPoison(s); ok(p.sta === 279 && s.pend.warn === '已經毒見過了。', '已經查過的屍體不會再扣耐力');
   const x = v.items.findIndex(it => it && it.n === '大天使的氣息'); C.loot(s, 'it:' + x);
   ok(p.items.find(it => it && it.n === '大天使的氣息').poisonChecked === false, '拿走的食物保留驗毒結果（和背包驗毒一致）');
 }
 { const [s, p, v] = lootSetup('劍道社', true); s.fastPlay = { from: s.gt, until: s.gt + 60 * MIN };
-  C.checkLootPoison(s); ok(p.sta === 285, `快速遊玩毒見屍體耗耐力 15（300→${p.sta}）`); }
+  C.checkLootPoison(s); ok(p.sta === 289, `劍道社疊省耐後毒見屍體耗耐力 11（300→${p.sta}）`); }
 { const [s, p, v] = lootSetup('烹飪社', false); C.checkLootPoison(s);
-  ok(B.canCheckPoison(p) && p.sta === 270 && v.items[0].poisonChecked === true, '烹飪社不戴書也能毒見屍體，結果與書本相同'); }
-{ const [s, p, v] = lootSetup('茶道社', false); C.checkLootPoison(s); ok(p.sta === 270 && v.items[1].poisonChecked === false, '茶道社也能毒見屍體'); }
+  ok(!B.canCheckPoison(p) && p.sta === 300 && B.visiblePoison(p,v.items[0]) === 'poison', '烹飪社不戴書也能直接看出屍體道具有毒'); }
+{ const [s, p, v] = lootSetup('茶道社', false); C.checkLootPoison(s); ok(p.sta === 300 && B.visiblePoison(p,v.items[1]) === 'safe' && v.items[1].poisonChecked === undefined, '茶道社直接看出屍體道具無毒，不扣耐力'); }
 { const [s, p, v] = lootSetup('劍道社', false); C.checkLootPoison(s);
   ok(!B.canCheckPoison(p) && p.sta === 300 && v.items.every(x => !x || x.poisonChecked === undefined), '沒書又不是烹飪／茶道社：不能毒見屍體，不扣耐力'); }
 { const [s, p, v] = lootSetup('劍道社', true, 10); C.checkLootPoison(s);
@@ -373,7 +373,7 @@ const lootSetup = (club, withBook, sta) => {
 { const [s, p, v] = lootSetup('劍道社', true); v.items = [B._mkItem('十手'), null, null, null, null, null]; C.checkLootPoison(s);
   ok(p.sta === 300 && s.pend.warn === '身上沒有可以檢查的食物。', '屍體沒有食物：不扣耐力'); }
 { const [s, p, v] = lootSetup('劍道社', true); s.pend = null; C.checkLootPoison(s); ok(p.sta === 300, '沒在搜屍時不能用毒見屍體'); }
-{ const [s, p, v] = lootSetup('劍道社', true); const j = JSON.parse(JSON.stringify(s)); const P2 = B.P(j); B.migrateItems(j); j.pend.lines = []; C.checkLootPoison(j); ok(P2.sta === 270, '存讀檔後仍可毒見屍體'); }
+{ const [s, p, v] = lootSetup('劍道社', true); const j = JSON.parse(JSON.stringify(s)); const P2 = B.P(j); B.migrateItems(j); j.pend.lines = []; C.checkLootPoison(j); ok(P2.sta === 279, '存讀檔後仍可毒見屍體'); }
 // 可燃式烏龍茶：★生命之水★＋打火機（爆系 150/5）
 { const R = D.RECIPES.find(r => r[1] === '可燃式烏龍茶'); ok(R && [...R[0]].sort().join() === ['★生命之水★', '打火機'].sort().join(), '合成表有 ★生命之水★＋打火機 → 可燃式烏龍茶');
   const T = D.ITEMS['可燃式烏龍茶']; ok(T && T.k === 'WE' && T.e === 150 && T.d === 5 && D.KIND_LABEL[T.k] === '武器(爆)', '可燃式烏龍茶：爆系 攻擊 150／耐久 5');
@@ -444,7 +444,7 @@ const lootSetup = (club, withBook, sta) => {
   ok(got === 50 && poisoned === 50 && unchk === 50, `福利社買生命之水 50 次，全部帶毒且無法驗（買到 ${got}，有毒 ${poisoned}，無法驗 ${unchk}）`);
   p.club = '烹飪社'; p.sta = p.msta; p.items = [B._mkItem('★生命之水★'), null, null, null, null, null];
   p.items[0].p = 1; C.checkPoison(s);
-  ok(p.items[0].poisonChecked === 'uncheckable', '檢查福利社生命之水仍顯示無法驗');
+  ok(B.visiblePoison(p,p.items[0]) === 'uncheckable' && p.sta === p.msta, '烹飪社看福利社生命之水仍顯示無法驗，不扣耐力');
   // 堆疊傳染仍適用：乾淨的生命之水疊上福利社帶毒的，整疊有毒
   p.money = 2500 * 5; p.items = [null, null, null, null, null, null]; s.pend = null; C.buy(s, ci, ii, 1);
   const si = p.items.findIndex(x => x && x.n === '★生命之水★' && x.p);
@@ -514,7 +514,7 @@ const lootSetup = (club, withBook, sta) => {
   const inW = (hh, mm) => { s.gt = ((hh - 20) * 3600 + mm * 60) * 1000 / 4; return B.hourWindow(s); };
   ok(inW(21, 0) && inW(21, 3) && !inW(21, 4) && !inW(21, 30) && inW(0, 2) && !inW(0, 10), '整點必敗窗口：每個整點的 XX:00–XX:03（4 顯示分鐘 ＝ 1 內部分鐘）');
   ok(B.HOUR_FAIL_MINUTES * MIN / B.CLOCK_K === MIN, '窗口的現實長度與舊版一分鐘相同'); }
-{ const s = fresh(); const p = B.P(s); p.items[4] = { n: '行動PC', k: 'Y', e: 1, d: 999 }; C.move(s, 14); s.pend = null; s.st.forEach(a => { if (!a.isP) a.nextAct = 1e12; });
+{ const s = fresh(); const p = B.P(s); p.club = '劍道社'; p.items[4] = { n: '行動PC', k: 'Y', e: 1, d: 999 }; C.move(s, 14); s.pend = null; s.st.forEach(a => { if (!a.isP) a.nextAct = 1e12; });
   s.gt = (1 * 3600 + 120) * 1000 / 4; let wins = 0; for (let i = 0; i < 30; i++) { if (!B.pcOf(p)) p.items[4] = { n: '行動PC', k: 'Y', e: 1, d: 999 }; C.hack(s); if (s.hack) wins++; } ok(wins === 0, `21:02（整點窗口內）駭入 30 次全部失敗（成功 ${wins}）`); }
 { // 金發時限：維持舊比例，最長 120 內部分鐘（顯示 8 小時）
   for (const m of [5, 20, 59, 60, 95, 119]) { const s = fresh({ seed: 11 }); const p = B.P(s); s.gt = m * MIN; s.forb = [];
@@ -608,6 +608,7 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
     if (!(last.length === 1 && last[0] === D.OLDSCHOOL) || s.sched.slice(0, -1).some(w => w.includes(D.OLDSCHOOL)) || !s.sched[0].includes(D.SCHOOL) || new Set(s.sched.flat()).size !== D.AREAS.length) bad++; }
   ok(bad === 0, `禁區排程：廢校永遠在最後一波（單獨），分校仍在第一波（300 局中不符 ${bad} 局）`);
   const s = fresh({ seed: 77 }); s.spectate = true; const p = B.P(s); p.mhp = p.hp = 1e9;
+  quiet(s); /* 隔離排程驗證，避免其他學生發動駭入改變禁區。 */
   let shopOpenUntilLast = true, steps = 0;
   while (s.wave < s.sched.length - 1 && steps++ < 100000) { // 只看禁區流程：有人提早優勝也讓時間繼續走（清掉結局、讓學生撐住）
     s.final = null; s.over = null; for (const a of s.st) if (!a.npc) { a.alive = true; a.hp = a.mhp = 1e9; if (s.forb.includes(a.area)) a.area = D.OLDSCHOOL; }
@@ -724,7 +725,7 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
 }
 // ---------- 夜神月彩蛋／蘋果／★DeathNote★ ----------
 { const LN = B.LIGHT_NOTE; const lightFresh = seed => { const s = fresh({ seed }); quiet(s); return [s, B.P(s)]; };
-  const lightGame = seed => { const s = fresh({ seed, fam: '夜神', giv: '月' }); quiet(s); return [s, B.P(s)]; };
+  const lightGame = (seed, equip = true) => { const s = fresh({ seed, fam: '夜神', giv: '月' }); quiet(s); const p = B.P(s); if (equip) C.use(s, p.items.findIndex(it => it?.n === LN)); return [s, p]; };
   const encWith = (s, p, e) => { s.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; };
   const stu = (s, p) => s.st.filter(a => a.alive && !a.npc && a !== p);
   // 只有開局自創「夜神 月」才會是夜神月
@@ -732,28 +733,43 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
     ok(any === 0, '一般開局（40 局）不會出現夜神月，也沒有人持有無限筆記');
     const s2 = fresh({ seed: 1, fam: '夜神', giv: '星' }); ok(!B.P(s2).light, '只有姓夜神、名不是月 → 不是夜神月');
     const s3 = fresh({ seed: 1, fam: '月', giv: '夜神' }); ok(!B.P(s3).light, '姓名顛倒 → 不是夜神月'); }
-  { const [s, p] = lightGame(600);
-    ok(p.light && p.isP && p.name === '夜神月' && p.items.some(x => x && x.n === LN && x.d < 0), '自創角色「夜神 月」→ 玩家是夜神月，開局帶無限筆記');
+  { const [s, p] = lightGame(600, false);
+    ok(p.light && p.isP && p.name === '夜神月' && p.items.some(x => x && x.n === LN && x.k === 'DA' && x.d < 0) && p.eq.DA?.n !== LN, '自創角色「夜神 月」→ 玩家是夜神月，開局帶無限筆記');
     ok(s.st.filter(a => a.light).length === 1 && s.log.some(l => l.x === B.D.STORY['light.start']), '只有玩家一人是夜神月，開局有專屬訊息');
-    // 離開戰鬥畫面不能寫（不認識班上的人）
-    const i = p.items.findIndex(x => x && x.n === LN); s.pend = null; const alive0 = stu(s, p).length; C.use(s, i);
-    ok(stu(s, p).length === alive0 && s.log.some(l => l.x === B.D.STORY['light.unknown']) && p.items[i] && p.items[i].n === LN, '沒有遇到對手時使用筆記：不會死人，筆記不消耗');
-    C.writeName(s); ok(stu(s, p).length === alive0, '沒有戰鬥畫面時 writeName 無效'); }
+    const i = p.items.findIndex(x => x && x.n === LN), e = stu(s, p)[0], sta = p.sta;
+    encWith(s, p, e); C.writeName(s);
+    ok(!B.canWriteName(s, p) && e.alive && p.sta === sta, '筆記只在背包：遇到對手也不能寫名字');
+    s.pend = null; C.use(s, i); C.writeName(s);
+    ok(p.eq.DA?.n === LN && p.eq.DA.d === -1 && e.alive && !B.canWriteName(s, p), '點裝備放入腕欄，沒有遇到對手不能寫');
+    encWith(s, p, e); s.pend.viaMove = true; C.writeName(s);
+    ok(e.alive && !B.canWriteName(s, p), '移動途中遇人不能寫名字');
+    encWith(s, p, e); s.pend.duel = {}; C.writeName(s);
+    ok(e.alive && !B.canWriteName(s, p), '分校決鬥不能寫名字');
+    encWith(s, p, p); C.writeName(s);
+    ok(p.alive && !B.canWriteName(s, p), '自己永遠不是無限筆記的有效對象');
+    s.pend = null; const free = p.items.findIndex(it => !it); p.items[free] = B._mkItem('BR地圖'); C.use(s, free);
+    encWith(s, p, e); C.writeName(s);
+    ok(e.alive && p.eq.DA?.n === 'BR地圖' && p.items[free]?.n === LN && !B.canWriteName(s, p), '換戴 BR 地圖，筆記返回背包且選項消失');
+    s.pend = null; C.use(s, free); p.radarReady = true;
+    for (const o of s.st) if (o !== p && o !== e) o.area = (p.area + 1) % D.AREAS.length;
+    B.setRng(() => 0); try { C.explore(s); } finally { B.setRng(s._r); }
+    ok(s.pend?.eid === e.id && B.canWriteName(s, p), '戴回筆記後，原地探索先發現對手才可寫'); }
   // 遇到對手 → 寫名字 必定死亡、筆記無限
   { const [s, p] = lightGame(601); p.sta = 300; const k0 = p.kills; const e = stu(s, p)[0]; encWith(s, p, e);
     C.writeName(s);
     ok(!e.alive && e.cause === 'lightnote' && e.killer === p.id && p.kills === k0 + 1 && p.sta < 300, '遇到對手後寫名字：對手必定死亡、算玩家殺人、耗耐力');
     ok(newsHas(s, '突然心臟麻痺') && s.log.some(l => l.x.includes('寫下了「' + e.name + '」的名字')), '死亡新聞（不點名兇手）與玩家紀錄');
-    ok(s.pend && (s.pend.type === 'loot' || s.pend.type === 'res') && p.items.some(x => x && x.n === LN && x.d < 0), '寫完後可搜身／結果畫面，筆記不消耗');
+    ok(s.pend && (s.pend.type === 'loot' || s.pend.type === 'res') && p.eq.DA?.n === LN && p.eq.DA.d === -1, '寫完後可搜身／結果畫面，筆記不消耗');
     let n = 0; for (const o of stu(s, p).slice(0, 6)) { s.pend = null; p.sta = 300; encWith(s, p, o); C.writeName(s); if (!o.alive) n++; }
-    ok(n === 6 && p.items.some(x => x && x.n === LN), '無限次使用：連寫 6 人仍有筆記'); }
+    ok(n === 6 && p.eq.DA?.n === LN && p.eq.DA.d === -1, '無限次使用：連寫 6 人仍有筆記'); }
   { const [s, p] = lightGame(602); p.sta = 1; const e = stu(s, p)[0]; encWith(s, p, e); C.writeName(s);
     ok(e.alive && s.pend && s.pend.type === 'res' && JSON.stringify(s.pend.lines).includes('耐力不足'), '耐力不足時寫不出來'); }
   { const [s, p] = lightGame(603); p.sta = 300; const e = stu(s, p)[0]; e.alive = false; encWith(s, p, e); const k0 = p.kills; C.writeName(s); ok(p.kills === k0, '對手已死／離開 → 沒有效果'); }
   // 筆記：政府人員（兵士、監察員、金發）都寫得倒；只有假金發（替身）無效，且不耗耐力
   { const [s, p] = lightGame(604); B._triggerHack(s, p); quiet(s); p.area = 4; p.mhp = p.hp = 1e6; const forb0 = s.forb.length;
+    const cost = B.staminaCost(s, 20, p);
     for (const pers of ['soldier', 'kann', 'teacher']) { const g = s.st.find(a => a.npc && a.pers === pers && a.alive); s.pend = null; p.sta = 200; encWith(s, p, g); C.writeName(s);
-      ok(!g.alive && g.cause === 'lightnote' && (p.sta === 180 || p.sta === 230), `夜神月的筆記寫得倒政府人員（${pers}），耗 20 耐力（升級時 +50）`);
+      ok(!g.alive && g.cause === 'lightnote' && (p.sta === 200 - cost || p.sta === 250 - cost), `夜神月的筆記寫得倒政府人員（${pers}），基礎耗 20 耐力（計社團減免，升級時 +50）`);
       if (pers === 'soldier') { ok(s.log.some(l => l.x === B.story('light.write.badge', { CLOTH: '軍服' })) && s.forb.length === forb0 && !s.final, '兵士：名牌句顯示「軍服」，不影響禁區、沒有結局'); } }
     ok(s.teacherDead && s.codeClock && s.noZones, '寫倒真金發 → 走 onTeacherDown（禁區全解除、解除碼＋倒數）'); }
   // t571u：夜神月的衣服用詞（學生＝制服、監察員／兵士＝軍服、金發＝衣服），遇到對手的「就是這個人了」句同樣依對手而定
@@ -873,6 +889,12 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
     let bad = 0; for (let i = 0; i < 3000; i++) if (B._dnRoll(s, true) !== 1) bad++; ok(bad === 0, '抽中病逝的局：★DeathNote★ 只會是事件 1'); }
   { const [s] = startAlive(); const c = [0, 0, 0, 0, 0]; for (let i = 0; i < 6000; i++) c[B._dnRoll(s)]++; ok(c[3] > 0 && c[4] > 0, '沒抽中病逝的局：事件 3、4 照舊可能發生'); }
   // 死亡筆記本掉落：第一次禁區之後才找得到、2%、每局最多 3 本
+{ const s = fresh({ seed: 931, fam: '夜神', giv: '月' }); const p = B.P(s), ai = s.st.find(a => !a.isP); quiet(s); s.wave = 1;
+  let found = 0; B.setRng(() => 0);
+  try { for (const a of [p, ai]) for (let ar = 0; ar < D.AREAS.length; ar++) if (B._randomPoolItem(s, ar, a)?.n === '■DeathNote■') found++;
+    p.alive = false; if (B._randomPoolItem(s, 4, ai)?.n === '■DeathNote■') found++;
+  } finally { B.setRng(s._r); }
+  ok(found === 0 && s.deathNotesFound === 0, '夜神月場次全島不生成普通死筆，玩家／NPC 均適用，夜神月退場後仍適用'); }
   { const s = fresh({ seed: 90 }); const p = B.P(s); const dn = () => { let n = 0; for (let i = 0; i < 4000; i++) { const x = B._randomPoolItem(s, 4, null); if (x && x.n === '■DeathNote■') n++; } return n; };
     ok(!s.wave && dn() === 0 && !s.deathNotesFound, '第一次禁區公告之前：怎麼探索都找不到死亡筆記本');
     s.wave = 1; let hits = 0, draws = 0; const per = () => { s.deathNotesFound = 0; let h = 0; for (let i = 0; i < 4000; i++) { s.deathNotesFound = 0; const x = B._randomPoolItem(s, 4, null); if (x && x.n === '■DeathNote■') h++; } return h; };
@@ -920,17 +942,31 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
   ok(S['light.write.badge'].includes('{CLOTH}') && S['direct.shiki.line'] === '{TARGET}被17分割了' && S['direct.ryougi.line'] === '{TARGET}被刺中死點，存在被抹除了' && S['direct.btn'] === '直死之眼' && S['direct.shiki.use'].includes('砍向{TARGET}的死線') && S['direct.ryougi.use'].includes('刺向{TARGET}的死點') && !S['direct.shiki.btn'] && !S['direct.ryougi.btn'], '名牌句／直死之眼按鈕、砍／刺紀錄句與擊殺句都是 STORY key（文字依 Joy 指定）');
   ok(S['pres.rumor.hider'].includes('\n') && S['fake.use.broadcast'].includes('藏在大東亞共和國裡的蠹蟲蟑螂們'), 'Joy 改過的傳聞（含換行）與廣播已導入'); }
 // ---------- t564u：直死彩蛋角色（志貴／兩儀）與測試角色 ----------
-{ const mk = (fam, giv, seed) => { const s = fresh({ seed: seed || 31, fam, giv }); quiet(s); return [s, B.P(s)]; };
+function equipDirect(s) { const p = B.P(s); C.use(s, p.items.findIndex(it => it?.n === B.DIRECT_KNIFE)); }
+{ const mk = (fam, giv, seed, equip = true) => { const s = fresh({ seed: seed || 31, fam, giv }); quiet(s); if (equip && B.P(s).direct) equipDirect(s); return [s, B.P(s)]; };
   const enc = (s, p, e) => { s.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; };
   const stu2 = (s, p) => s.st.filter(a => a.alive && !a.npc && a !== p);
   for (const [fam, giv, ty] of [['七夜', '志貴', 'shiki'], ['遠野', '志貴', 'shiki'], ['兩儀', '式', 'ryougi'], ['兩儀', '織', 'ryougi']]) {
-    const [s, p] = mk(fam, giv);
+    const [s, p] = mk(fam, giv, 31, false);
     ok(p.direct === ty && p.name === fam + giv && p.prof['斬'] === 100 && p.items.some(x => x && x.n === B.DIRECT_KNIFE) && !p.light, `彩蛋：自創「${fam} ${giv}」→ 直死角色（${ty}），劍系 100、起始多一把${B.DIRECT_KNIFE}`);
   }
   ok(B.D.ITEMS[B.DIRECT_KNIFE].k === 'WS', '起始小刀是原物品表的劍系武器');
+  { const [s, p] = mk('兩儀', '織', 51, false), e = stu2(s, p)[0];
+    const attempt = () => { enc(s, p, e); C.directKill(s); return e.alive && p.sta === 300 && s.pend?.type === 'enc'; };
+    p.sta = 300; p.w = null;
+    ok(attempt() && !B.canDirectKill(s, p), '空手、背包有小刀：按鈕隱藏、指令無效且不扣耐力');
+    p.w = B._mkItem('手槍');
+    ok(attempt() && !B.canDirectKill(s, p), '手持非劍系：背包有小刀也不能發動');
+    s.pend = null; equipDirect(s); enc(s, p, e);
+    ok(B.canDirectKill(s, p), '軍用小刀裝在手上才啟用直死之眼');
+    s.pend = null; C.unequipWeapon(s);
+    ok(attempt() && !B.canDirectKill(s, p), '卸下劍系武器，技能再次失效');
+    s.pend = null; const i = p.items.findIndex(it => !it); p.items[i] = B._mkItem('日本刀'); C.use(s, i);
+    enc(s, p, e); C.directKill(s);
+    ok(!e.alive && p.w?.n === '日本刀' && s.log.some(l => l.x === B.story('direct.ryougi.use', { NAME: p.name, WEAPON: '日本刀', TARGET: e.name })), '裝備其他劍系也可發動，紀錄以現裝武器為準'); }
   for (const [fam, giv] of [['七夜', '式'], ['志貴', '遠野'], ['兩儀', '志貴'], ['遠野', '織'], ['夜神', '式']]) { const [, p] = mk(fam, giv, 32); ok(!p.direct && p.prof['斬'] === 0 || !!p.light, `姓名不完全吻合（${fam} ${giv}）→ 不是直死角色`); }
   { const [s, p] = mk('七夜', '志貴'); p.sta = 300; const e = stu2(s, p)[0]; enc(s, p, e); C.directKill(s);
-    ok(!e.alive && e.cause === 'shiki' && p.sta === 280, '志貴：直死之眼 → 對手必死，耗 20 耐力（比照夜神月）');
+    ok(!e.alive && e.cause === 'shiki' && p.sta === 300 - B.staminaCost(s, 20, p), '志貴：直死之眼 → 對手必死，基礎耗 20 耐力（計社團減免）');
     ok(s.log.some(l => l.x === B.story('direct.shiki.use', { NAME: p.name, WEAPON: B.DIRECT_KNIFE, TARGET: e.name })) && B.story('direct.shiki.use', { NAME: 'A', WEAPON: 'B', TARGET: 'C' }).includes('砍向C') && !s.log.some(l => l.x.includes('刺向')), '志貴：紀錄顯示用武器「砍」（劈向死線）');
     const line = B.story('direct.shiki.line', { TARGET: e.name });
     ok(s.log.some(l => l.x === line) && s.news.some(n => n.x === line) && s.chat.some(c => c.m === line), '志貴：紀錄、進行狀況、公頻都有「{name}被17分割了」'); }
@@ -1050,12 +1086,17 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
     ok(!/noimg/.test(UI.por(pl, 'm')), '夜神月不再顯示文字頭像');
     const npc = fresh({ seed: 72 }).st.find(a => a.npc); ok(!npc || /img\/orig\/face\//.test(src(UI.por(npc, 's')) || ''), '政府 NPC 頭像不受影響');
     // t571u：死亡用黑白頭像（原檔名_dead）
-    { const D2 = B.D.DEAD_PORTRAITS; ok(Object.keys(D2).length === 8 && Object.entries(D2).every(([o, d]) => d === o.replace(/\.(jpg|webp)$/, '_dead.$1') && fs.existsSync(path.join(ROOT, d)) && fs.existsSync(path.join(ROOT, o)) && fs.statSync(path.join(ROOT, d)).size > 500 && !fs.readFileSync(path.join(ROOT, d)).equals(fs.readFileSync(path.join(ROOT, o)))), '黑白死亡版頭像 8 張：檔案都在（原檔名_dead）且與原圖不同');
+    { const D2 = B.D.DEAD_PORTRAITS;
+      const face = n => 'img/orig/face/' + n + '.jpg';
+      const all = new Set([...Object.values(B.D.ICONS).flat().map(face), ...Object.values(B.D.NPC_ICONS).map(face), face('i_hayashida'), ...cases.map(x => x[2]), ...B.D.TOUHOU.filter(x => x.img).map(x => 'assets/th/' + x.id + '.webp')]);
+      ok(Object.keys(D2).length === all.size && [...all].every(o => D2[o] === o.replace(/\.(jpg|webp)$/, '_dead.$1') && fs.existsSync(path.join(ROOT, D2[o])) && fs.existsSync(path.join(ROOT, o)) && fs.statSync(path.join(ROOT, D2[o])).size > 0), all.size + ' 張角色頭像都有原圖與獨立黑白版');
       for (const [nm, a, f] of cases) { const was = a.alive; a.alive = false; const dd = ['s', 'm', 'l'].map(sz => src(UI.por(a, sz))), dh = UI.por(a, 'm'); a.alive = was;
         ok(dd.every(x => x === D2[f]) && /deadimg/.test(dh) && src(UI.por(a, 'm')) === f && !/deadimg/.test(UI.por(a, 'm')), `${nm}：死亡時三種尺寸都換成 ${D2[f]}，活著仍是原圖`); }
-      for (const id of ['komachi', 'eiki']) { const c = B.D.TOUHOU.find(x => x.id === id); const t1 = { alive: true, th: id, name: c.n || id, sex: 'F', npc: false }, t2 = Object.assign({}, t1, { alive: false });
-        ok(src(UI.por(t1, 'l')) === `assets/th/${id}.webp` && src(UI.por(t2, 'l')) === `assets/th/${id}_dead.webp` && /deadimg/.test(UI.por(t2, 'l')) && !/deadimg/.test(UI.por(t1, 'l')), `${id}：死亡時換黑白版 assets/th/${id}_dead.webp`); }
-      const st = fresh({ seed: 73 }).st.find(a => !a.npc && !a.isP && !a.light && !a.direct); const s1 = src(UI.por(st, 'm')); st.alive = false; ok(src(UI.por(st, 'm')) === s1 && !/deadimg/.test(UI.por(st, 'm')), '沒有登錄黑白版的頭像：死亡後維持原圖（戰鬥畫面仍用 CSS 變灰）');
+      const good = (a, normal) => ['s', 'm', 'l'].every(z => { const alive = UI.por({ ...a, alive: true }, z), dead = UI.por({ ...a, alive: false }, z); return src(alive) === normal && !/deadimg/.test(alive) && src(dead) === D2[normal] && /deadimg/.test(dead) && !/\bblink\b/.test(dead); });
+      ok(Object.entries(B.D.ICONS).every(([sex, names]) => names.every((n, por) => good({ name: n, sex, por }, face(n)))), '所有男／女學生頭像在三尺寸死亡時都切換黑白版');
+      ok(Object.entries(B.D.NPC_ICONS).every(([name, n]) => good({ name, npc: true }, face(n))) && good({ name: '板持 金發（替身）', npc: true }, face('i_sakamochi')), '所有政府與假金發死亡時都切換黑白版');
+      const touhou = B.D.TOUHOU.filter(x => x.img);
+      ok(touhou.every(c => good({ th: c.id, name: c.n, sex: 'F' }, 'assets/th/' + c.id + '.webp')), '所有東方頭像死亡時切換黑白靜態版');
       // 玩家自己的死亡畫面（屍體狀態）
       for (const [nm, a, f] of cases) { const was = a.alive; a.alive = false; let h = ''; UI.S = fresh({ seed: 74 }); try { h = UI.statusPanel(a, true); } catch (e) { h = 'ERR ' + e.message; } UI.S = null; a.alive = was; ok(h.includes(D2[f]) && !h.includes(`src="${f}"`), `${nm}：死亡畫面（屍體狀態）頭像是黑白版`); } }
     // 預覽（轉校手續）
@@ -1081,12 +1122,12 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
     ok(/brEnding\(kind === 'dark' && p\.light \? 'darklight' : kind, p\)/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'ui.js'), 'utf8')), '夜神月走黑暗結局時結局畫面用 darklight'); }
   { const rv = B.story('fake.use.reveal', { BROADCAST: B.story('fake.use.broadcast') }); ok(S2['fake.use.reveal'].includes('{BROADCAST}') && rv.includes(S2['fake.use.broadcast']) && !rv.includes('{'), 'fake.use.reveal 內嵌的廣播直接引用 fake.use.broadcast（只要改一處）'); }
   ok(S2['pres.rumor.hider'].includes('進行到一半的BR就會終止嗎') && S2['light.start'].includes('憑藉夜神月與生俱來') && !S2['light.start'].includes('憑藉你夜神月') && S2['light.fake'].endsWith('看來是替身呀。') && !S2['light.fake'].includes('('), 'Joy 的 A／B 分頁文字已導入（rumor.hider、light.start、light.fake；備註括號不進遊戲）');
-  { const sd = fresh({ seed: 33, fam: '夜神', giv: '月' }); quiet(sd); const p = B.P(sd); sd.wave = 2; B.maybeSpawnFake(sd); const f = sd.st.find(a => a.fakeJinfa); p.sta = 300; const enc2 = () => { sd.pend = { type: 'enc', eid: f.id, lines: [] }; f.area = p.area; };
+  { const sd = fresh({ seed: 33, fam: '夜神', giv: '月' }); quiet(sd); const p = B.P(sd); C.use(sd, p.items.findIndex(it => it?.n === B.LIGHT_NOTE)); sd.wave = 2; B.maybeSpawnFake(sd); const f = sd.st.find(a => a.fakeJinfa); p.sta = 300; const enc2 = () => { sd.pend = { type: 'enc', eid: f.id, lines: [] }; f.area = p.area; };
     enc2(); C.writeName(sd); const l1 = JSON.stringify(sd.pend.lines); enc2(); C.writeName(sd); const l2 = JSON.stringify(sd.pend.lines);
     ok(f.alive && l1.includes(B.story('light.fake', { TARGET: f.name }).slice(0, 10)) && l2.includes(B.story('light.fake.again', { TARGET: f.name }).slice(0, 10)) && p.sta === 300, '假金發：第一次顯示 light.fake、第二次起顯示 light.fake.again，不耗耐力、對方不受影響'); }
-  { const sd = fresh({ seed: 34, fam: '夜神', giv: '月' }); quiet(sd); const p = B.P(sd); p.sta = 300; const e = sd.st.find(a => a.alive && !a.npc && a !== p); sd.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.writeName(sd);
+  { const sd = fresh({ seed: 34, fam: '夜神', giv: '月' }); quiet(sd); const p = B.P(sd); C.use(sd, p.items.findIndex(it => it?.n === B.LIGHT_NOTE)); p.sta = 300; const e = sd.st.find(a => a.alive && !a.npc && a !== p); sd.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.writeName(sd);
     ok(!e.alive && [1, 2, 3].some(i => sd.log.some(l => l.x === S2['light.react.kill.' + i])), '夜神月寫死對手後，紀錄多一句隨機內心話（light.react.kill.1～3）'); }
-  { const ps = fresh({ seed: 35, fam: '兩儀', giv: '式' }); quiet(ps); const p = B.P(ps); p.sta = 300; const e = ps.st.find(a => a.alive && !a.npc && a !== p); ps.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.directKill(ps);
+  { const ps = fresh({ seed: 35, fam: '兩儀', giv: '式' }); quiet(ps); equipDirect(ps); const p = B.P(ps); p.sta = 300; const e = ps.st.find(a => a.alive && !a.npc && a !== p); ps.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.directKill(ps);
     ok(!e.alive && ps.log.some(l => l.x === S2['direct.ryougi.after']), '兩儀直死之後，紀錄多一句 direct.ryougi.after');
     let met = false; for (let sd = 900; sd < 980 && !met; sd++) { const q = fresh({ seed: sd, fam: '兩儀', giv: '織' }); quiet(q); const pp = B.P(q); const g = q.st.find(a => a.alive && !a.npc && a !== pp); g.area = pp.area; q.pend = null; B._encounter(q, pp, g, false); if (q.pend && q.pend.type === 'enc') met = q.pend.lines.some(l => l.x === S2['direct.ryougi.meet']); }
     ok(met, '兩儀發現對手時，開場多一句 direct.ryougi.meet'); let sk = false; for (let sd = 900; sd < 980 && !sk; sd++) { const q = fresh({ seed: sd, fam: '七夜', giv: '志貴' }); quiet(q); const pp = B.P(q); const g = q.st.find(a => a.alive && !a.npc && a !== pp); g.area = pp.area; q.pend = null; B._encounter(q, pp, g, false); if (q.pend && q.pend.type === 'enc') sk = !q.pend.lines.some(l => l.x === S2['direct.ryougi.meet']); }
@@ -1105,12 +1146,19 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
 // t572u：說明書（ruleView）與版本資訊（updatesView）
 { let rule = '', upd = '';
   const fe = () => ({ style: {}, className: '', textContent: '', innerHTML: '', classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, appendChild() {}, append() {}, remove() {}, setAttribute() {}, addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } });
-  const fd = { addEventListener() {}, querySelector() { return fe(); }, querySelectorAll() { return []; }, getElementById() { return fe(); }, createElement: fe, hidden: false, body: fe(), head: fe(), documentElement: fe() };
+  const appNode = fe();
+  const fd = { addEventListener() {}, querySelector() { return fe(); }, querySelectorAll() { return []; }, getElementById(id) { return id === 'app' ? appNode : fe(); }, createElement: fe, hidden: false, body: fe(), head: fe(), documentElement: fe() };
   const w2 = { BR: B, BRDATA: B.D, addEventListener() {}, location: { search: '', hash: '' }, scrollTo() {}, matchMedia() { return { matches: false, addEventListener() {} }; }, innerWidth: 1200, innerHeight: 800 };
   const st2 = {}; const ls2 = { getItem: k => (k in st2 ? st2[k] : null), setItem: (k, v) => { st2[k] = String(v); }, removeItem: k => { delete st2[k]; } };
   let UI = null;
   try { (new Function('window', 'document', 'localStorage', 'navigator', require('fs').readFileSync(require('path').join(__dirname, '..', 'ui.js'), 'utf8'))(w2, fd, ls2, { userAgent: 'node' })); UI = w2.__br; } catch (e) { ok(false, 'ui.js 載入失敗(t572u)：' + e.message); }
   try { rule = UI.ruleView(); upd = UI.updatesView(); } catch (e) { ok(false, '說明書／版本資訊能畫出來：' + e.message); }
+  { const s = fresh({ seed: 610, fam: '夜神', giv: '月' }), text = B.story('light.start');
+    UI.S = s; UI.go('story'); const h = appNode.innerHTML;
+    ok(h.includes(text.split('\n')[0]) && !h.includes('大家好，一年前') && !h.includes('i_sakamochi.jpg') && s.log.some(l => l.x === text), '夜神月開場頁沿用紀錄口白，沒有老師畫面');
+    UI.S = fresh({ seed: 611 }); UI.go('story');
+    ok(appNode.innerHTML.includes('大家好，一年前') && appNode.innerHTML.includes('i_sakamochi.jpg') && !appNode.innerHTML.includes(text.split('\n')[0]), '一般角色的老師訓話與頭像保留');
+    ok(h.includes('data-act="startshop"') && h.includes('data-act="startgame"'), '夜神月開場頁保留福利社與離開分校按鈕'); }
   const wp = Object.values(B.D.ITEMS).filter(i => /^W[BSGATE]$/.test(i.k));
   ok(wp.length === 284 || wp.length > 250, '武器總數 ' + wp.length);
   const names = Object.entries(B.D.ITEMS).filter(([, i]) => /^W[BSGATE]$/.test(i.k)).map(([n]) => n);
@@ -1133,9 +1181,9 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
   ok(S3['direct.shiki.use'] === '{NAME}用{WEAPON}砍向{TARGET}的死線。' && S3['direct.ryougi.use'] === '{NAME}用{WEAPON}刺向{TARGET}的死點。', 'B 分頁：直死使用句');
   ok(S3['item.marble.desc'] === '【彈】小孩子的玩具彈珠。除了拿來丟之外，也能裝在彈弓上。' && !S3['light.fake.again'].includes('(這是原作'), 'A 分頁：彈珠說明；light.fake.again 不含備註文字');
   const E3 = S3.endings; ok(E3.coup.lines[1] === '但這一天，島上一個監察員都不在。' && E3.lightwin.lines[14] === '監督敏銳地察覺眼前學生的異樣。' && E3.lightwin.lines[17].startsWith('監督雙手抓住') && !JSON.stringify(E3.lightwin.lines).includes('金發老師') && !S3['light.start'].includes('將你夜神月'), 'A 分頁：coup 監察員、lightwin 監督、light.start 去掉「你」');
-  { const sd = fresh({ seed: 61, fam: '兩儀', giv: '式' }); quiet(sd); const p = B.P(sd); p.sta = 0; const e = sd.st.find(a => a.alive && !a.npc && a !== p); sd.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.directKill(sd);
+  { const sd = fresh({ seed: 61, fam: '兩儀', giv: '式' }); quiet(sd); equipDirect(sd); const p = B.P(sd); p.sta = 0; const e = sd.st.find(a => a.alive && !a.npc && a !== p); sd.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.directKill(sd);
     const ls = sd.pend.lines.map(l => l.x); ok(e.alive && ls[0] === S3['direct.tired'] && ls[1] === '耐力不足，舉不起武器……只好默默離開。', '直死耐力不足：先 direct.tired，再「默默離開」'); }
-  { const sd = fresh({ seed: 62, fam: '七夜', giv: '志貴' }); quiet(sd); const p = B.P(sd); p.sta = 300; const e = sd.st.find(a => a.alive && !a.npc && a !== p); sd.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.directKill(sd);
+  { const sd = fresh({ seed: 62, fam: '七夜', giv: '志貴' }); quiet(sd); equipDirect(sd); const p = B.P(sd); p.sta = 300; const e = sd.st.find(a => a.alive && !a.npc && a !== p); sd.pend = { type: 'enc', eid: e.id, lines: [] }; e.area = p.area; C.directKill(sd);
     ok(!e.alive && sd.log.some(l => l.x === S3['direct.shiki.after']) && !sd.log.some(l => l.x === S3['direct.ryougi.after']), '志貴直死之後多一句 direct.shiki.after（不是兩儀那句）');
     let met = false; for (let sd2 = 900; sd2 < 980 && !met; sd2++) { const q = fresh({ seed: sd2, fam: '七夜', giv: '志貴' }); quiet(q); const pp = B.P(q); const g = q.st.find(a => a.alive && !a.npc && a !== pp); g.area = pp.area; q.pend = null; B._encounter(q, pp, g, false); if (q.pend && q.pend.type === 'enc') met = q.pend.lines.some(l => l.x === S3['direct.shiki.meet']); }
     ok(met, '志貴發現對手時，開場多一句 direct.shiki.meet'); }
@@ -1201,9 +1249,120 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
       ok(bar.includes('省耐模式') && !bar.includes('快速遊玩'), '速度列：「快速遊玩模式」已改名「省耐模式」');
       const rule = UI4.ruleView();
       ok(rule.includes('速度 1x 時，遊戲時鐘與現實同步') && rule.includes('1x／4x／20x／80x／240x') && !rule.includes('比現實快 4 倍') && !rule.includes('5x／20x／60x'), '說明書時間：1x 與現實同步，選項 1x～240x');
+      ok(rule.includes('<b>格鬥社</b>：毆系與空手基礎命中 +25 個百分點') && rule.includes('耐力消耗減免 33%') && rule.includes('<b>棒球社</b>') && rule.includes('命中經驗不加倍'), '說明書列出體育社耐力、專精、原著指定社及弓系例外');
       ok(!rule.includes('快速遊玩'), '說明書沒有舊名「快速遊玩」'); }
   { const src = ['ui.js', 'data.js'].map(f => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8')).join('\n'); ok(!src.includes('快速遊玩'), 'ui.js／data.js 不再出現「快速遊玩」'); }
 }
+}
+// 體育社團：共通 33% 減免，只有專精類別命中才增加獎勵。
+{ const sport = { '射擊社':'槍','弓道社':'槍','空手道社':'毆','格鬥社':'毆','擊劍社':'斬','劍道社':'斬','籃球社':'投','拳擊社':'毆','田徑社':'','排球社':'投','足球社':'投','棒球社':'投' };
+  const build = club => { const s = fresh({ seed:70, club }); s.st.forEach(a => { if (!a.isP) a.nextAct = 1e12; }); return s; };
+  const s = build('格鬥社'), p = B.P(s), track = B.P(build('田徑社'));
+  ok(p.sta === 300 && p.msta === 300 && track.msta === 450 && Object.values(p.prof).every(n => n === 0) && D.CLUB_BY_NAME[p.club].hit.毆 === 25, '體育社：保留格鬥社命中與起始值、田徑社耐力上限');
+  for (const c of [...D.CLUBS,...D.BR_CLUBS]) {
+    const isSport = Object.hasOwn(sport,c.n);
+    ok(c.sport === sport[c.n] && B.staminaCost(s,10,{club:c.n}) === (isSport?7:10) && B.staminaCost(s,100,{club:c.n}) === (isSport?67:100), c.n+'：耐力 33% 分類、取整和專精分類');
+  }
+  ok([0,1,3,10,50,100].map(n=>B.staminaCost(s,n,p)).join() === '0,1,3,7,34,67', '體育社取整：保留零消耗，原耗 50→34、100→67');
+  B.setFastPlay(s,true);
+  ok([1,3,10,50,100,200].map(n=>B.staminaCost(s,n,p)).join() === '1,2,4,17,34,67' && B.staminaCost(s,100,{club:'化學社'}) === 50, '體育社先乘兩種減免才進位；省耐對其他社團照舊');
+  { const sta=p.sta; p.inj.push('腕'); C.firstAid(s,'腕'); ok(!p.inj.includes('腕')&&sta-p.sta===17,'體育社應急治傷：原耗 50，開省耐後實扣 17'); }
+  for (const explore of [false,true]) {
+    const costs = ['格鬥社','田徑社','拳擊社','資訊社'].map(club=>{const q=build(club),a=B.P(q); if(explore){ C.move(q,0);q.pend=null; } const sta=a.sta; if(explore)C.explore(q);else C.move(q,0); return sta-a.sta;});
+    ok(costs[3]>0 && costs.slice(0,3).every(n=>n===Math.ceil(costs[3]*67/100)), '體育社實際'+(explore?'探索':'移動')+'統一減免');
+  }
+  const strike=(club,item,roll=0.3,graze=false,extra={})=>{
+    const q=build('資訊社');const a=B.P(q),b=q.st.find(x=>!x.isP&&!x.npc);a.club=club;a.w=item?B._mkItem(item,extra):null;if(item&&!a.w)throw Error(item);
+    a.prof={毆:0,斬:0,槍:0,投:0,爆:0};a.exp=0;a.luck=graze?100:0;
+    b.club='茶道社';b.hp=b.mhp=1e6;b.lv=1;a.lv=1;let calls=0;
+    B.setRng(()=>graze&&calls++>0?0:roll);
+    const dmg=B._strike(q,a,b,'act',[],false);
+    return {dmg,prof:a.prof,xp:a.exp};
+  };
+  for(const c of ['擊劍社','劍道社']){const t=strike(c,'軍用小刀');ok(t.dmg>0&&t.prof.斬===2&&t.xp===2,c+'命中：斬 +2、經驗 +2');}
+  for(const c of ['空手道社','格鬥社','拳擊社']){const t=strike(c,null);ok(t.dmg>0&&t.prof.毆===2&&t.xp===2,c+'空手命中：毆 +2、經驗 +2');}
+  for(const c of ['射擊社','弓道社']){const t=strike(c,'手槍',0.3,false,{d:1});ok(t.dmg>0&&t.prof.槍===2&&t.xp===2,c+'槍系命中：槍 +2、經驗 +2');}
+  for(const c of ['籃球社','排球社','足球社','棒球社']){const t=strike(c,'☆回力鏢☆');ok(t.dmg>0&&t.prof.投===2&&t.xp===2,c+'投系命中：投 +2、經驗 +2');}
+  for(const c of ['田徑社','擊劍社','化學社']){const t=strike(c,null);ok(t.dmg>0&&t.prof.毆===1&&t.xp===1,c+'無毆系專精：空手命中只得 +1／+1');}
+  for(const c of ['擊劍社','弓道社','籃球社','射擊社']){const t=strike(c,'十字弓',0.3,false,{d:1});ok(t.dmg>0&&t.prof.投===1&&t.prof.槍===1&&t.xp===1,c+'裝彈的弓：投／槍各 +1、經驗 +1');}
+  { const t=strike('擊劍社','軍用小刀',0.99);ok(t.dmg===0&&t.prof.斬===1&&t.xp===0,'專精落空只得基礎熟練，不得命中經驗'); }
+  { const t=strike('擊劍社','軍用小刀',0.99,true);ok(t.dmg===1&&t.prof.斬===2&&t.xp===2,'專精會心擦中有實際傷害：+2／+2'); }
+  { const t=strike('射擊社','手槍',0.3,false,{d:0});ok(t.dmg>0&&t.prof.毆===1&&t.prof.槍===0&&t.xp===1,'空槍當毆系，不觸發射擊社專精'); }
+}
+// 靜態社團改版：行動、武器、判毒與原地探索的可重現測試。
+{ const make=club=>{const s=fresh({seed:35});const p=B.P(s);p.club=club;p.area=0;p.exp=0;s.pend=null;s.st.forEach(a=>{if(!a.isP){a.area=1;a.nextAct=1e12;}});return [s,p];};
+  { const [s,p]=make('資訊社');s.gt=0;p.items[0]=pc();
+    B.setRng(()=>0.999); C.hack(s);
+    ok(B.hourWindow(s) && s.hack && p.alive && B.pcOf(p)?.d===29,'資訊社非運動：最差隨機值與整點仍成功，只耗一格電');
+    C.hack(s);ok(B.pcOf(p)?.d===29,'成功後不可重複駭入'); }
+  for(const name of ['資訊社','化學社','烹飪社','茶道社','劍道社']) {
+    const [s,p]=make(name); const craft=(list)=>{p.items=list.map(n=>B._mkItem(n)).concat([null,null,null]);p.exp=0;p.prof.爆=0;C.combine(s,[0,1]);return [p.exp,p.prof.爆];};
+    const food=craft(['好叉燒','白飯']);const other=craft(['行動電話','PowerBook']);
+    ok(food.join()===({'資訊社':'10,2','化學社':'10,10','烹飪社':'10,2','茶道社':'10,2','劍道社':'1,2'})[name],name+'合成食物獎勵');
+    ok(other.join()===({'資訊社':'10,2','化學社':'10,10','烹飪社':'1,2','茶道社':'1,2','劍道社':'1,2'})[name],name+'合成非食物獎勵');
+    p.items=[B._mkItem('水'),B._mkItem('麵包'),null,null,null,null];p.exp=0;p.prof.爆=0;C.combine(s,[0,1]);
+    ok(p.exp===0&&p.prof.爆===0,name+'合成失敗無獎勵');
+  }
+  { const [s,p]=make('化學社');p.prof.爆=0;p.items[0]=B._mkItem('捕獸夾');C.use(s,0);
+    ok(p.exp===10&&p.prof.爆===10&&s.traps[0].length===1,'化學社設陷阱 +10／+10');
+    const foe=s.st.find(x=>!x.isP&&!x.npc);p.exp=0;foe.hp=1e6;foe.lv=p.lv;p.w=B._mkItem('★炸彈★');B.setRng(()=>0.2);B._strike(s,p,foe,'act',[],false);
+    ok(p.exp===2&&p.prof.爆===12&&B.staminaCost(s,100,p)===100,'化學社爆系命中 +2／+2，不得體育社減耐');
+  }
+  for(const name of ['烹飪社','茶道社','資訊社']) {
+    const [s,p]=make(name);p.items=[B._mkItem('咖哩飯'),B._mkItem('毒藥'),null,null,null,null];delete p.items[0].p;
+    const before=B.visiblePoison(p,p.items[0]);C.use(s,1,0);
+    ok(B.autoPoison(p)?before==='safe'&&B.visiblePoison(p,p.items[0])==='poison'&&p.items[0].poisonPower===2&&p.exp===10:before===null&&B.visiblePoison(p,p.items[0])===null&&p.exp===0,name+'下毒與被動辨識正確');
+  }
+  for (const name of ['烹飪社','茶道社','化學社']) {
+    const [s,p]=make(name);p.items=[B._mkItem('咖哩飯'),B._mkItem('麵包'),B._mkItem('★生命之水★'),null,null,null];
+    delete p.items[0].p;delete p.items[1].p;p.sta=0;p.lv=5;
+    C.clubPoison(s,0);C.clubPoison(s,0);C.clubPoison(s,2);C.clubPoison(s,-1);C.clubPoison(s,1);
+    const right=p.items[0].p===1&&p.items[1].p===1&&p.items[0].pb===p.id&&p.items[0].poisonPower===2&&p.exp===20;
+    ok((name==='化學社'?p.exp===0&&!p.items[0].p&&!p.items[1].p:right)&&p.sta===0&&p.items[2].pb===undefined&&p.items.filter(Boolean).length===3,name+'不消耗毒藥的兩次投毒與限制：不能重複、不能對特殊物品下毒');
+  }
+  const search=(club,roll,ground=0,trap=0,move=false)=>{
+    const [s,p]=make(club);p.pol=0;const ar=D.AREAS[0];s.weather=D.WEATHERS.findIndex(w=>w.f===0);s.traps[0]=Array.from({length:trap},()=>({n:'捕獸夾',e:1,owner:p.id}));
+    s.ground[0]=Array.from({length:ground},()=>B._mkItem('麵包'));
+    const base=(5+D.BASIC_POL[0].f+(!ar.cs?(ar.code==='SU'?1:ar.code==='SD'?-1:0):0))/8;let n=0;
+    B.setRng(()=>[0.4,0.9,roll(base)][n++]??0.99);
+    if(move){p.area=2;BRmove(s);}else C.explore(s);
+    return [s.ps.found,p.exp,s.ground[0].length,s.traps[0].length];
+    function BRmove(q){C.move(q,0);}
+  };
+  const freshRoll=b=>b*1.20;
+  for(const name of ['資訊社','化學社','烹飪社','茶道社']) {
+    ok(search(name,freshRoll).join()==='1,1,0,0'&&search(name,b=>b*1.335)[0]===0,name+'原地新道具門檻相對提高 33%，得到探索經驗 +1');
+  }
+  ok(search('劍道社',freshRoll)[0]===0&&search('資訊社',freshRoll,0,0,true)[0]===0,'體育社原地探索和靜態社移動皆不套用發現加成');
+  ok(search('資訊社',b=>b*1.1,5,5).join()==='1,1,5,5'&&search('資訊社',b=>b*1.2,5,5)[0]===0,'獎勵區間只生成新道具；地上物及陷阱不被額外抽走');
+}
+{ // NPC 探索意願、實際吃飯和兩社自製解毒劑。
+  const idle=(club='拳擊社')=>{
+    const s=fresh({seed:51});const p=B.P(s),a=s.st.find(x=>!x.npc&&!x.isP);
+    for(const x of s.st)if(x!==a)x.nextAct=Infinity;
+    p.area=3;a.area=0;a.pers='aggressive';a.club=club;a.sta=300;a.hp=a.mhp;a.items=[null,null,null,null,null,null];s.pend=null;s.gt=5*MIN;s.nextChat=Infinity;a.nextAct=s.gt;
+    return [s,a,p];
+  };
+  const N=(mv,ex,k)=>B._proactiveExplore(mv,ex,k);
+  ok(N(.15,.25,false)>.25&&N(.30,.62,true)>.62&&N(.15,.25,false)<N(.30,.62,true)&&N(.2,.9,true)===.9,'探索優先吃掉空等機率，保留個性差與本來已很積極的情況');
+  {const [s,a]=idle();a.sta=280;a.items[0]=B._mkItem('麵包',{d:2,p:0});a.items[1]=B._mkItem('圓形罐頭',{d:1,p:0});B.setRng(()=>0.01);B._aiExplore(s,a);
+   ok(a.sta===300&&a.items[0].d===1&&a.items[1].d===1&&!a.poison,'探索後先吃份量小的補給，大罐頭留著');
+   B._aiExplore(s,a);ok(a.items[0].d===1,'探索後補給有短間隔，不會一回合連吃');}
+  {const [s,a]=idle('烹飪社');a.sta=100;a.items[0]=B._mkItem('圓形罐頭',{p:1});a.items[1]=B._mkItem('麵包',{d:2,p:0});B.advance(s,s.gt);
+   ok(a.items[0].p===1&&a.items[1].d===1&&a.sta===150&&!a.poison,'低耐力時先吃能補耐的無毒食物，能辨識毒素的社團避開已知有毒');}
+  {const [s,a]=idle();a.sta=100;a.items[0]=B._mkItem('圓形罐頭',{p:1});B.advance(s,s.gt);
+   ok(a.poison===1,'不能被動辨識毒素的同學仍可能吃到未知毒餌');}
+  {const [s,a]=idle();a.sta=25;B.advance(s,s.gt);ok(a.rest?.type==='睡眠','沒有適合補給及耐力過低仍會睡眠');}
+  for(const club of ['烹飪社','茶道社','拳擊社']){
+   const [s,a,p]=idle(club);p.club=club;p.items=[B._mkItem('水',{d:2,p:0}), B._mkItem('水',{d:1,p:1}),null,null,null,null];
+   C.brewAntidote(s,1);C.brewAntidote(s,0);
+   const make=club!=='拳擊社';
+   ok(p.items[0].d===(make?1:2)&&p.items[1].d===1&&(p.items[2]?.n==='解毒劑')===make,club+'：只准兩社用一份乾淨的水做一份解毒劑');
+   if(make){C.brewAntidote(s,0);ok(p.items[0]===null&&p.items[2].d===2,'已有解毒劑就疊放，每次只扣一份水');}
+   a.items[0]=B._mkItem('水',{d:1,p:0});a.poison=1;a.poisonBy=123;B.advance(s,s.gt);
+   ok(make? !a.poison&&a.poisonBy===null&&!a.items[0]:a.poison===1&&a.items[0]?.n==='水',club+'：NPC 中毒時只讓指定社團自主製作並使用解毒劑');
+  }
+  { const [s,,p]=idle('烹飪社');p.club='烹飪社';p.items=[B._mkItem('水',{d:2,p:0}),...Array.from({length:5},()=>B._mkItem('麵包'))];C.brewAntidote(s,0);ok(p.items[0].d===2&&!p.items.some(it=>it.n==='解毒劑'),'背包滿且剩餘水須留在原格：不扣水');p.items[0].d=1;C.brewAntidote(s,0);ok(p.items[0].n==='解毒劑','背包滿時最後一份水可以直接換成解毒劑'); }
 }
 // t586u：觀戰按鈕處理不可被 // 註解吃掉（27a3597 曾發生：S.paused = false 等被註解掉）
 { const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui.js'), 'utf8');

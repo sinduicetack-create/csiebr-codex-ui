@@ -97,7 +97,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
   const pcOf = a => a.items.find(x => x && x.n === '行動PC') || null;
   const hasLaptop = a => !!pcOf(a);
   function hackChance(s, a) {
-    return a.club === '資訊社' ? 0.25 : 0.11; // Synthesize-12：「有四分之一的機會…(其他社團是九分之一)」
+    return a.club === '資訊社' ? 1 : 0.11;
   }
 
 
@@ -308,7 +308,8 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
   function estPower(s, a) { return Math.max(5, power(a) - (a.def + armorSum(a)) * 0.5) * (a.hp / a.mhp + 0.3); } // AI 估算用
   const FAST_PLAY_MINUTES = 60;
   const fastPlayOn = s => !!(s.fastPlay && s.gt < s.fastPlay.until);
-  const staminaCost = (s, cost, a) => Math.ceil(cost / (fastPlayOn(s) ? 2 : 1) / (a?.club === '田徑社' ? 2 : 1));
+  const sportOf = a => D.CLUB_BY_NAME[a?.club]?.sport;
+  const staminaCost = (s, cost, a) => Math.ceil(cost * (sportOf(a) !== undefined ? D.SPORT_STAMINA_PAY : 100) / (fastPlayOn(s) ? 200 : 100));
 
   function moveCostRange(a) {
     return a.inj.includes('足') ? [13, 17] : [8, 12];
@@ -574,7 +575,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     return part;
   }
 
-  const clubHitBonus = (a, kind) => D.CLUBS.find(club => club.n === a.club)?.hit?.[kind] || 0;
+  const clubHitBonus = (a, kind) => D.CLUB_BY_NAME[a.club]?.hit?.[kind] || 0;
 
   function strike(s, A, B, roleA, lines, counter, duel) {
     const kind = wkind(A), wn = wname(A);
@@ -586,7 +587,10 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       - Math.round(evasion(s, B, roleA === 'act' ? 'bat' : 'act') * 100);
     const distraction = duel && A.npc ? duel.support * 3 : 0;
     const ok = kind === '投' || kind === '弓' || Math.floor(R() * 100) < hit - distraction; // 弓系比照投系：絕對命中
-    if (kind === '弓') { A.prof['投'] += 1; A.prof['槍'] += 1; } else A.prof[kind] += 1; // WEPTREAD：每次攻擊（不論命中）熟練 +1；弓系投、槍各 +1
+    const specialty = kind === (D.CLUB_BY_NAME[A.club]?.specialty || sportOf(A));
+    // 保留每次出手的基礎熟練。專精只在傷到對手時追加 1；有彈的弓固定走投／槍各 +1。
+    if (kind === '弓') { A.prof['投'] += 1; A.prof['槍'] += 1; }
+    else A.prof[kind] += ok && specialty ? 2 : 1;
     const wk = profMult(profOf(A, kind));
     // 消耗：槍每射一發耗 1 發；投／爆每次用掉 1 個；近戰武器每「命中」一次耐久 -1（Joy 指定），歸零就壞
     const w = A.w; let broke = null; const broke0 = false;
@@ -605,7 +609,8 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       lines.push({ x: `${A.name} 用 ${wn} ${criticalVerbs[kind][0]}出了會心一擊！擦中 ${B.name} 的${part}部，造成 1 點傷害。`, c: 'y' });
       B.hp--; A.dealt++;
       wearArmor(s, B, lines, duel, 1);
-      strikeExperience(s, A, B, lines);
+      if (specialty) A.prof[kind] += 1;
+      strikeExperience(s, A, B, lines, specialty);
       return 1;
     }
     // 傷害（ATTACK1）：att_p＝(武器效＋攻)×攻倍率；def_n＝(防＋全部防具)×防倍率；result＝(att_p×熟練倍率 − def_n)÷2，再加 rand(result)
@@ -658,7 +663,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       lines.push({ x: `${B.name} 的屍體四散，無法搜屍。遺留物品散落在這個地區。`, c: 'crit-gold' });
     }
     if (broke) lines.push({ x: broke, c: 'y' });
-    strikeExperience(s, A, B, lines);
+    strikeExperience(s, A, B, lines, specialty);
     return dmg;
   }
 
@@ -666,7 +671,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     // 只磨損有一般耐久的防具，耐久 99 以上沿用既有規則。
     for (const sl of ['DB', 'DH', 'DA', 'DF', 'DO']) {
       const ar = B.eq[sl];
-      if (!ar || ar.d >= 99) continue;
+      if (!ar || ar.d < 0 || ar.d >= 99) continue;
       ar.d -= amount;
       if (ar.d > 0) continue;
       lines.push({ x: `${B.name} 的 ${ar.n} 壞掉了！`, c: 'y' });
@@ -682,8 +687,9 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     }
   }
 
-  function strikeExperience(s, A, B, lines) {
-    A.exp += Math.max(1, Math.floor((B.lv - A.lv) / 5)) + (B.hp <= 0 ? 1 : 0);
+  function strikeExperience(s, A, B, lines, specialty) {
+    const hitExp = Math.max(1, Math.floor((B.lv - A.lv) / 5));
+    A.exp += hitExp * (specialty ? 2 : 1) + (B.hp <= 0 ? 1 : 0);
     levelCheck(s, A, lines);
   }
   function powerWith(A, w) { const save = A.w; A.w = w; const p = power(A); A.w = save; return p; }
@@ -803,7 +809,15 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     const i = +src.slice(3); const it = v.items[i]; v.items[i] = null; return it;
   }
   const freeSlot = a => a.items.findIndex(x => !x);
-  const canCheckPoison = a => hasPoisonClubBonus(a.club) || a.eq.DA?.n === '毒物判定指南';
+  const autoPoison = a => hasPoisonClubBonus(a?.club);
+  const canCheckPoison = a => !autoPoison(a) && a.eq.DA?.n === '毒物判定指南';
+  function visiblePoison(a, it) {
+    if (!it) return null;
+    if (autoPoison(a)) return poisonInspect(it);
+    if (!a || !canCheckPoison(a) || !isFood(it)) return null;
+    return it.poisonChecked === 'uncheckable' ? 'uncheckable' :
+      it.poisonChecked === true ? 'poison' : it.poisonChecked === false ? 'safe' : null;
+  }
   const isCarryPack = item => item?.n === '攜行用腰包' && item.k === 'DO';
   const BASE_BAG = 6, BAG_BONUS = 4, MAX_BAG = 10; // 預設 6 格；攜行用腰包 +4；最多 10 格
   const bagCapacity = a => Math.min(MAX_BAG, BASE_BAG + (isCarryPack(a.eq.DO) ? BAG_BONUS : 0));
@@ -952,8 +966,8 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     const aFirst = Math.floor(R() * 10) <= chkpnt2(s, a); // SEARCH2：dice3 <= chkpnt2 → 先制，否則被奇襲（ATTACK2）
     if (aFirst) {
       if (a.isP) {
-        s.pend = { type: 'enc', eid: b.id, lines: [{ x: `[${clock(s)}] ${full(b)}`, c: 'hd' }, { x: `${a.name} 四處張望……` }, { x: `${b.name} 好像沒注意到你……`, c: 'y' }, { x: '那麼，要做什麼呢……' }] };
-        if (a.light) s.pend.lines.splice(3, 0, { x: story('light.encounter', { TARGET: b.name, CLOTH: clothOf(b) }), c: 'y' });
+        s.pend = { type: 'enc', eid: b.id, viaMove: !!viaMove, lines: [{ x: `[${clock(s)}] ${full(b)}`, c: 'hd' }, { x: `${a.name} 四處張望……` }, { x: `${b.name} 好像沒注意到你……`, c: 'y' }, { x: '那麼，要做什麼呢……' }] };
+        if (a.light && canWriteName(s, a)) s.pend.lines.splice(3, 0, { x: story('light.encounter', { TARGET: b.name, CLOTH: clothOf(b) }), c: 'y' });
         else if (a.direct === 'ryougi') s.pend.lines.splice(3, 0, { x: story('direct.ryougi.meet'), c: 'y' });
         else if (a.direct === 'shiki') s.pend.lines.splice(3, 0, { x: story('direct.shiki.meet'), c: 'y' });
         group(s); plog(s, `發現了 ${b.name}！`, 'y');
@@ -1053,7 +1067,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       if (!s.mapFinds[key] && R() < (key === '先人的筆記' ? NOTE_RATE : MAP_RATE)) { s.mapFinds[key] = true; return mkItem(key); }
     }
     const pool = D.AREAS[ar].pool, r = R();
-    if ((s.wave || 0) >= 1 && (s.deathNotesFound || 0) < 3 && R() < DN_FIND_RATE) { // 第一次禁區公告之後才找得到；每次撿到東西 2%，每局最多 3 本
+    if ((s.wave || 0) >= 1 && !s.st.some(a => a.light) && (s.deathNotesFound || 0) < 3 && R() < DN_FIND_RATE) { // 第一次禁區公告之後才找得到；每次撿到東西 2%，每局最多 3 本
       s.deathNotesFound = (s.deathNotesFound || 0) + 1;
       return mkItem('■DeathNote■');
     }
@@ -1107,11 +1121,27 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     const n = tr.length + gr.length + 10; const r = Math.floor(R() * n);
     if (r < tr.length) { triggerTrap(s, a, r); explorationExperience(s, a); return; }
     if (r < tr.length + gr.length) { const it = gr.splice(r - tr.length, 1)[0]; pickupNew(s, a, it, '在地上'); return; }
+    findNewItem(s, a);
+  }
+  function findNewItem(s, a) {
     const dug = D.AREAS[a.area].dig && R() < 0.5;
     const it = dug ? digItem(s) : randomPoolItem(s, a.area, a);
     if (!it) return;
     pickupNew(s, a, it, dug ? '在岸邊的泥土裡挖到東西了…… ' : '');
     explorationExperience(s, a);
+  }
+  // 不提高撿別人掉落物或踩陷阱機率。只用原本沒找到物品的一段擲骰空間，增加新道具結果。
+  function exploreItem(s, a, baseChance) {
+    const roll = R();
+    const base = Math.min(1, Math.max(0, baseChance));
+    if (roll < base) { itemGet(s, a); return true; }
+    if (D.CLUB_BY_NAME[a.club]?.staticClub) {
+      const newShare = 10 / (10 + s.traps[a.area].length + s.ground[a.area].length);
+      if (roll < Math.min(1, base * (1 + D.STATIC_FIND_BONUS * newShare))) {
+        findNewItem(s, a); return true;
+      }
+    }
+    return false;
   }
   function search2(s, a, mode) {
     if (mode === 'search' && a.radarReady) {
@@ -1144,12 +1174,11 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
           encounter(s, a, o, mode === 'move'); return true;
         } else missed = true;
       }
-      if (missed) { if (mode === 'search' && R() * 10 < 6) itemGet(s, a); else if (a.isP) plog(s, '好像有什麼人潛藏著……', 'y'); }
+      if (missed) { if (!(mode === 'search' && exploreItem(s, a, 0.6)) && a.isP) plog(s, '好像有什麼人潛藏著……', 'y'); }
       else if (a.isP && mode === 'search') { plog(s, '可是，沒找到什麼。'); noteHint(s, a); }
       return true;
     }
-    if (mode === 'search' && R() * 8 < chkpnt(s, a)) itemGet(s, a);
-    else { const evd = areaEvent(s, a); if (evd && mode === 'search') explorationExperience(s, a); else if (!evd && mode === 'search') noteHint(s, a); }
+    if (!(mode === 'search' && exploreItem(s, a, chkpnt(s, a) / 8))) { const evd = areaEvent(s, a); if (evd && mode === 'search') explorationExperience(s, a); else if (!evd && mode === 'search') noteHint(s, a); }
     return true;
   }
 
@@ -1242,14 +1271,25 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
   const DIRECT_KNIFE = '軍用小刀'; // 起始多一把：原物品表的基本小刀（20/4，開局武器池本來就有）
   // 夜神月的名牌用詞（t571u）：學生＝制服、監察員／兵士（非學生的政府人員）＝軍服、金發（含假金發）＝衣服
   const clothOf = x => (x.pers === 'teacher' || x.fakeJinfa) ? '衣服' : x.npc ? '軍服' : '制服';
+  function canWriteName(s, p) {
+    const pd = s.pend;
+    return !!(p.alive && !s.over && pd?.type === 'enc' && !pd.duel && pd.eid !== p.id &&
+      (p.testProfile || (p.light && !pd.viaMove && p.eq.DA?.n === LIGHT_NOTE)));
+  }
+  function canDirectKill(s, p) {
+    const pd = s.pend;
+    return !!(p.alive && !s.over && pd?.type === 'enc' && !pd.duel && pd.eid !== p.id &&
+      (p.testProfile || (p.direct && p.w && D.WKIND[p.w.k] === '斬')));
+  }
   function instaKill(s, p, type) {
     const pd = s.pend;
     if (!p.alive || !pd || pd.type !== 'enc') return;
-    if (!(type === 'light' ? (p.light || p.testProfile) : (p.direct || p.testProfile))) return;
+    if (!(type === 'light' ? canWriteName(s, p) : canDirectKill(s, p))) return;
     // 直死之眼（t571u）：四個直死角色與新都共用同一顆按鈕；志貴＝砍（死線）、兩儀＝刺（死點）；新都先生沒有固定角色，依序輪流（砍、刺、砍…）
     const style = type === 'light' ? null : (p.direct || ((p.directKills || 0) % 2 ? 'ryougi' : 'shiki'));
     const e = s.st[pd.eid];
     const res = (x, c) => { s.pend = { type: 'res', eid: e.id, lines: [{ x, c: c || 'y' }] }; };
+    if (!e) return;
     if (!e.alive || e.area !== p.area) return res('對方已經不在這裡了……');
     if (type === 'light' && e.fakeJinfa) { e.lightFakeTries = (e.lightFakeTries || 0) + 1; return res(story(e.lightFakeTries > 1 ? 'light.fake.again' : 'light.fake', { TARGET: e.name })); } // 假金發：筆記無效，沒有消耗
     const cost = staminaCost(s, COST.explore, p); // 攻擊本作不耗耐力，比照一次探索（20）
@@ -1260,7 +1300,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       lines.push({ x: story('light.write.badge', { CLOTH: clothOf(e) }), c: 'y' });
       lines.push({ x: story('light.write.line', { NAME: p.name, TARGET: e.name }), c: 'y' });
     } else {
-      const blade = p.w && D.WKIND[p.w.k] === '斬' ? p.w.n : DIRECT_KNIFE; // 用哪把刀：手上拿的是劍系就用它，否則用起始的小刀
+      const blade = p.w && D.WKIND[p.w.k] === '斬' ? p.w.n : DIRECT_KNIFE; // 四名角色必用現裝劍系武器；只有新都先生可沿用測試用小刀
       lines.push({ x: story('direct.' + style + '.use', { NAME: p.name, WEAPON: blade, TARGET: e.name }), c: 'y' });
       lines.push({ x: story('direct.' + style + '.line', { TARGET: e.name }), c: 'r' });
       if (style === 'ryougi') lines.push({ x: story('direct.ryougi.after'), c: 'y' });
@@ -1421,6 +1461,29 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     if (a.hp === 0) die(s, a, null, 'fortune');
   }
 
+  const antidoteWater = it => it?.n === '水' && it.d > 0 && !it.p;
+  function brewAntidote(a, i) {
+    const water = a.items[i];
+    if (!autoPoison(a) || !antidoteWater(water)) return -1;
+    const dose = mkItem('解毒劑');
+    const stack = stackSlot(a, dose);
+    const target = stack >= 0 ? stack : water.d === 1 ? i : freeSlot(a);
+    if (target < 0) return -1;
+    water.d--;
+    if (water.d === 0) a.items[i] = null;
+    if (stack >= 0) a.items[stack].d += dose.d;
+    else a.items[target] = dose;
+    return target;
+  }
+  const canClubPoison = (a, item) => autoPoison(a) && isPoisonableFood(item) && !item.p;
+  function applyFoodPoison(s, a, f, tool) {
+    f.p = 1;
+    f.pb = a.id;
+    f.poisonPower = tool?.n === '幽靈的毒藥' || autoPoison(a) ? 2 : a.eq.DO?.n === '毒物說明書' ? 1.5 : 1;
+    delete f.poisonChecked;
+    if (autoPoison(a)) { a.exp += 10; levelCheck(s, a, null); }
+    if (a.isP) plog(s, `在 ${f.n} 裡下了毒……可以丟在地上當誘餌，或帶在身上。`, 'y');
+  }
   function useItem(s, a, idx, target, it = a.items[idx]) {
     if (!it) return;
     if (isCode(it)) {
@@ -1459,7 +1522,6 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       case '御神籤': a.luck = savedLuck(a) + 1; used(); return drawFortune(s, a);
       case '■DeathNote■': used(); return useDeathNote(s, a);
       case '★DeathNote★': used(); return useDeathNote(s, a, undefined, true);
-      case LIGHT_NOTE: return say(story('light.unknown'), 'y'); // 夜神月：不認識班上的人，只能在探索遇到對手時寫（戰鬥畫面的按鈕）
       case '阿茲卡班通緝令': {
         used();
         clearCorpses(s);
@@ -1501,16 +1563,14 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
         if (ti === undefined || ti === null) ti = a.items.findIndex(x => isPoisonableFood(x) && !x.p);
         const f = a.items[ti];
         if (!f || !isPoisonableFood(f)) return say('沒有可以下毒的食物。');
-        f.p = 1;
-        f.pb = a.id;
-        f.poisonPower = it.n === '幽靈的毒藥' || hasPoisonClubBonus(a.club) ? 2 : a.eq.DO?.n === '毒物說明書' ? 1.5 : 1;
-        delete f.poisonChecked;
-        used(); return say(`在 ${f.n} 裡下了毒……可以丟在地上當誘餌，或帶在身上。`, 'y');
+        used();
+        applyFoodPoison(s, a, f, it);
+        return;
       }
     }
     if (it.k === 'TR') {
       s.traps[a.area].push({ n: it.n, e: it.e, owner: a.id });
-      a.prof['爆'] += a.club === '化學社' ? 6 : 3; a.exp += a.club === '化學社' ? 3 : 1; levelCheck(s, a, null);
+      a.prof['爆'] += a.club === '化學社' ? 10 : 3; a.exp += a.club === '化學社' ? 10 : 1; levelCheck(s, a, null);
       used(); return say(`在 ${D.AREAS[a.area].n} 設下了 ${it.n}。小心別自己踩到。`, 'y');
     }
     say(`${it.n}……好像不能直接使用。也許可以拿來合成？`);
@@ -1560,8 +1620,8 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       else a.items[i] = null;
     }
     a.items[output] = res;
-    a.prof['爆'] += 2;
-    let ex = 1; if (a.club === '資訊社') ex += 2; if (a.club === '化學社' && res.k === 'WE') ex += 4; if (a.club === '烹飪社' && isFood(res)) ex += 4;
+    a.prof['爆'] += a.club === '化學社' ? 10 : 2;
+    const ex = a.club === '資訊社' || a.club === '化學社' || (autoPoison(a) && isFood(res)) ? 10 : 1;
     a.exp += ex; levelCheck(s, a, null);
     if (a.isP) plog(s, `合成成功！ 得到了 ${res.n}！`, 'g');
     if (a.isP && res.n === '★DeathNote★') plog(s, story('star.merge'), 'y');
@@ -1624,15 +1684,29 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     if (r) a.shopped = s.gt;
     return r > 0;
   }
-  function bestFood(a, want) {
-    let bi = -1, bv = 0;
+  function bestFood(a, want, snack = false) {
+    const hp = want === 'hp';
+    const deficit = hp ? a.mhp - a.hp : a.msta - a.sta;
+    let bi = -1, bv = 0, waste = Infinity;
     a.items.forEach((it, i) => {
-      if (!isFood(it) || lethalFoods.has(it.n) || (it.p && it.pb === a.id)) return;
-      const v = (want === 'hp' ? (it.k !== 'HS') : (it.k !== 'HH')) ? it.e : 0;
-      if (v > bv) { bv = v; bi = i; }
+      if (!isFood(it) || isUncheckableFood(it) || (it.p && it.pb === a.id) || visiblePoison(a, it) === 'poison') return;
+      const amount = hp ? (it.hpRecovery ?? (it.k === 'HS' ? 0 : it.e))
+        : (it.staRecovery ?? (it.k === 'HH' ? 0 : it.e));
+      const v = Math.min(deficit, amount), extra = amount - v;
+      // 小補給趁探索後使用；高回復品留到能發揮更多效用時。
+      if (snack && v < Math.min(60, Math.max(12, Math.ceil(amount / 3)))) return;
+      if (v > bv || (v > 0 && v === bv && extra < waste)) { bv = v; bi = i; waste = extra; }
     });
     return bi;
   }
+  function aiExplore(s, a) {
+    if (!explore(s, a) || !a.alive || a.rest || a.sta >= a.msta || s.final) return;
+    if (s.gt - (a.lastExploreSnack ?? -Infinity) < 2 * MIN) return;
+    const i = bestFood(a, 'sta', true);
+    if (i >= 0) { a.lastExploreSnack = s.gt; eat(s, a, i); }
+  }
+  // 原本的移動與探索不降，只撥一部分空等機率給原地探索。
+  const proactiveExplore = (mv, ex, keen) => ex + Math.max(0, 1 - mv - ex) * (keen ? 0.65 : 0.35);
   function aiGear(s, a) {
     // 武器
     let bi = -1, bs = weaponScore(a, a.w);
@@ -1665,16 +1739,19 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       if (idx.length === r[0].length && !(r[1] === '★生命之水★' && a.pers !== 'poisoner')) { combine(s, a, idx); break; }
     }
     // 下毒
-    if (a.pers === 'poisoner' || (a.club === '烹飪社' && R() < 0.3)) {
-      const pi = a.items.findIndex(isPoisonTool);
-      if (pi >= 0) { const ti = a.items.findIndex(x => isPoisonableFood(x) && !x.p); if (ti >= 0) useItem(s, a, pi, ti); }
+    if (a.pers === 'poisoner' || (autoPoison(a) && R() < 0.3)) {
+      const ti = a.items.findIndex(x => isPoisonableFood(x) && !x.p);
+      if (ti >= 0) {
+        if (canClubPoison(a, a.items[ti])) applyFoodPoison(s, a, a.items[ti]);
+        else { const pi = a.items.findIndex(isPoisonTool); if (pi >= 0) useItem(s, a, pi, ti); }
+      }
     }
     // 丟掉壞掉的雷達以外的廢物
   }
   function pursueHack(s, a, danger) {
     if (!plansHack(s, a) || danger || s.forb.includes(a.area)) return false;
     if (pcOf(a)?.d > 0) {
-      if (s.gt - (a.lastHack ?? -Infinity) < 4 * MIN || hourWindow(s)) return false;
+      if (s.gt - (a.lastHack ?? -Infinity) < 4 * MIN) return false;
       a.lastHack = s.gt;
       doHack(s, a);
       return true;
@@ -1763,14 +1840,24 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
       const d = aiMoveTarget(s, a); if (d !== null) moveTo(s, a, d); return;
     }
     if (danger && !a.ignore[s.wave]) { const d = aiMoveTarget(s, a); if (d !== null && moveTo(s, a, d)) return; }
-    if (a.poison) { const i = a.items.findIndex(x => x && x.n === '解毒劑'); if (i >= 0) { useItem(s, a, i); return; } }
+    if (a.poison) {
+      let i = a.items.findIndex(x => x?.n === '解毒劑' && x.d > 0);
+      if (i < 0 && autoPoison(a)) {
+        const single = a.items.findIndex(x => antidoteWater(x) && x.d === 1);
+        i = brewAntidote(a, single >= 0 ? single : a.items.findIndex(antidoteWater));
+      }
+      if (i >= 0) { useItem(s, a, i); return; }
+    }
     if (a.hp < a.mhp * 0.5) {
       const i = bestFood(a, 'hp'); if (i >= 0) { eat(s, a, i); return; }
       if (a.hp < a.mhp * (s.gt > 150 * MIN ? 0.15 : 0.38) && R() < 0.75) { a.rest = { type: s.forb.includes(D.CLINIC) || a.area !== D.CLINIC ? '治療' : '靜養', since: s.gt, until: s.gt + ri(3, 8) * MIN }; return; }
     }
-    if (a.sta < (s.wave >= s.sched.length - 1 ? 22 : 45)) {
+    if (a.sta <= a.msta * 0.45) {
       const i = bestFood(a, 'sta'); if (i >= 0) { eat(s, a, i); return; }
-      a.rest = { type: '睡眠', since: s.gt, until: s.gt + (s.wave >= s.sched.length - 1 ? ri(1, 2) : ri(2, 5)) * MIN }; return;
+      // 沒有補給不提前睡，保留原本的低耐力睡眠門檻。
+      if (a.sta < (s.wave >= s.sched.length - 1 ? 22 : 45)) {
+        a.rest = { type: '睡眠', since: s.gt, until: s.gt + (s.wave >= s.sched.length - 1 ? ri(1, 2) : ri(2, 5)) * MIN }; return;
+      }
     }
     if (a.inj.length && a.sta > 130 && R() < 0.5) { a.sta -= staminaCost(s, COST.aid, a); a.inj.shift(); return; }
     const notebook = a.items.findIndex(it => it?.n === '■DeathNote■');
@@ -1799,7 +1886,7 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     if (a.pers === 'camper' && !D.AREAS[a.area].dig && R() < 0.5) mv = 0.8;
     const r = R();
     if (r < mv) { const d = aiMoveTarget(s, a); if (d !== null && d !== a.area) { moveTo(s, a, d); return; } }
-    if (r < mv + ex) explore(s, a);
+    if (r < mv + proactiveExplore(mv, ex, keen)) aiExplore(s, a);
   }
   function aiChat(s) {
     s.nextChat = s.gt + ri(2, 6) * MIN;
@@ -2062,17 +2149,18 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     if (role === 'teacher') { a.items[0] = mkItem('■軍用雷達■'); a.items[1] = mkItem(CODE_NAME); }
     a.hp = a.mhp; a.sta = a.msta; s.st.push(a); return a;
   }
-  // lib3 HACKING（BR1.19）＋ CSIEBR 共筆：資訊社 1/4、其他 1/9，整點會失效
+  // 玩家版規則：資訊社保證成功；其他社團保留原時間窗與風險。
   function doHack(s, a) {
     const pc = pcOf(a); if (!pc || pc.d <= 0 || s.hackDone) return 'none';
     const say = (x, c) => a.isP && plog(s, x, c);
     say('嘗試了 Hacking……', 'b');
     const d1 = Math.floor(R() * 99), d2 = Math.floor(R() * 10);
     let r;
-    if (hourWindow(s)) { r = 'hour'; say('剛好是整點前後……系統無法駭入，這次白費了。', 'r'); }
+    if (a.club === '資訊社') { r = 'ok'; }
+    else if (hourWindow(s)) { r = 'hour'; say('剛好是整點前後……系統無法駭入，這次白費了。', 'r'); }
     else if (d1 < Math.round(hackChance(s, a) * 99)) { r = 'ok'; }
     else { r = 'fail'; say('可是，Hacking 失敗了……', 'r'); }
-    if (d1 >= 95) { // 機材破壞；其中 1/10 頸環爆炸（政府的處刑）
+    if (a.club !== '資訊社' && d1 >= 95) { // 機材破壞；其中 1/10 頸環爆炸（政府的處刑）
       a.items[a.items.indexOf(pc)] = null; say('什麼啦！機械材料壞了。', 'r');
       if (d2 >= 9) { say('是……什麼？頸環發出警告的聲響……!?', 'r'); a.cause2 = '政府的處刑'; die(s, a, null, 'exec'); return 'exec'; }
     } else { pc.d--; if (pc.d === 0) say('用盡了行動PC 電池的電力。', 'y'); }
@@ -2268,6 +2356,21 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     },
     explore(s) { if (!ready(s)) return; endRestIfAny(s); begin(s); explore(s, P(s)); },
     use(s, idx, target) { if (!ready(s)) return; begin(s); useItem(s, P(s), idx, target); },
+    brewAntidote(s, i) {
+      if (!ready(s)) return;
+      const p = P(s);
+      if (!autoPoison(p)) return;
+      begin(s);
+      if (!antidoteWater(p.items[i])) return plog(s, '需要一份未受污染的水。', 'r');
+      if (brewAntidote(p, i) < 0) return plog(s, '先空出一格，才能放入解毒劑。', 'r');
+      plog(s, '使用一份水，製成了解毒劑。', 'g');
+    },
+    clubPoison(s, target) {
+      if (!ready(s)) return;
+      const p = P(s), item = p.items[target];
+      if (!canClubPoison(p, item)) return;
+      begin(s); applyFoodPoison(s, p, item);
+    },
     combine(s, idxs) { if (!ready(s)) return; begin(s); combine(s, P(s), idxs); },
     organize(s, i, j) {
       if (!ready(s)) return;
@@ -2565,9 +2668,9 @@ const lethalFoods = new Set(['輕油', '汽油', '大天兵的氣息']);
     migrateItems,
     setPace: (v, d) => { PACE = v; if (d) DMG_PACE = d; },
     setTune: o => { if (o.PACE) PACE = o.PACE; if (o.BOW_ATT !== undefined) BOW_ATT = o.BOW_ATT; if (o.DMG_PACE) DMG_PACE = o.DMG_PACE; if (o.LATE_AGG) LATE_AGG = o.LATE_AGG; if (o.END_AGG) END_AGG = o.END_AGG; if (o.LATE_EX) LATE_EX = o.LATE_EX; if (o.LATE_INT) LATE_INT = o.LATE_INT; if (o.FIND_LATE) FIND_LATE = o.FIND_LATE; if (o.FIND_END) FIND_END = o.FIND_END; }, checkEnd, HACK_WINDOW, HACK_TIME, doHack, findChance, chkpnt, chkpnt2, NPC_SPEC, hackChance, hasLaptop, hackActive, D, MIN, WAVE, COST, MINREST, DIFF, newGame, advance, tick, C, clock, hm, full, alive, inArea, nextExp, safeAreas, nextWaveAreas,
-    waveTime, lootOptions, wname, wkind, ATKNAME, KILLV, restGain, restRate, P, isFood, isPoisonTool, isLethalFood, isUncheckableFood, shopKeepsPoison, _triggerHack: triggerHack, _useDeathNote: useDeathNote, _lightWrite: lightWrite, _instaKill: instaKill, _encounter: encounter, coupCause, coupJoke, lightPraise, _presidentRumor: presidentRumor, itemNote, DIRECT_CHARS, DIRECT_KNIFE, isGun, isBow, isAmmo, ammoOf, profOf, BOW_BREAK, LIGHT_NOTE, _dnRoll: dnRoll, CLOCK_K, HOUR_FAIL_MINUTES, hourWindow, skyBand, areaDesc, SKY_BANDS, passiveRegen, REGEN_STA, REGEN_HP, REST_STA, REST_HP, FAST_REST_MULT, isPoisonableFood, poisonInspect, DIG_POOL, hasBRMap, isNoteArea, noteHintText, _randomPoolItem: randomPoolItem, isWeapon, isArmor, directEquipPlan, canUseFound, power, freeSlot,
+    waveTime, lootOptions, wname, wkind, ATKNAME, KILLV, restGain, restRate, P, isFood, isPoisonTool, isLethalFood, isUncheckableFood, shopKeepsPoison, _triggerHack: triggerHack, _useDeathNote: useDeathNote, _lightWrite: lightWrite, _instaKill: instaKill, _encounter: encounter, coupCause, coupJoke, lightPraise, _presidentRumor: presidentRumor, itemNote, DIRECT_CHARS, DIRECT_KNIFE, isGun, isBow, isAmmo, ammoOf, profOf, BOW_BREAK, LIGHT_NOTE, canWriteName, canDirectKill, _dnRoll: dnRoll, CLOCK_K, HOUR_FAIL_MINUTES, hourWindow, skyBand, areaDesc, SKY_BANDS, passiveRegen, REGEN_STA, REGEN_HP, REST_STA, REST_HP, FAST_REST_MULT, isPoisonableFood, poisonInspect, DIG_POOL, hasBRMap, isNoteArea, noteHintText, _randomPoolItem: randomPoolItem, isWeapon, isArmor, directEquipPlan, canUseFound, power, freeSlot,
     schoolOpen, story, CODE_NAME, CODE_ALARM_MIN, CODE_WARN_MIN, clockCn, _presidentFalls: presidentFalls, _onTeacherDown: onTeacherDown, maybeSpawnFake, _die: die, _useItem: useItem, isCode,
-    SPEED_LABELS, SPECTATE_SPEED_LABELS, SPECTATE_START_LABEL, BASE_SPEED, speedLabel, speedFromLabel, setRng: f => { R = f; }, winnerRecord, _mkItem: mkItem, _pickupNew: pickupNew, SEAT, seatCls, seatNo, fastPlayOn, setFastPlay, FAST_PLAY_MINUTES, staminaCost, moveCostRange, bagOperation, duelItems, shopUseCount, battleWaitingOpponent, rengo, RENGO_AT, mulberry, _fight: fight, _strike: strike, _wantAttack: wantAttack, _aiRengo: aiRengo, _aiShop: aiShop, shopOpen, canCheckPoison, wkind, isRanged, pcOf
+    SPEED_LABELS, SPECTATE_SPEED_LABELS, SPECTATE_START_LABEL, BASE_SPEED, speedLabel, speedFromLabel, setRng: f => { R = f; }, winnerRecord, _mkItem: mkItem, _pickupNew: pickupNew, SEAT, seatCls, seatNo, fastPlayOn, setFastPlay, FAST_PLAY_MINUTES, staminaCost, moveCostRange, bagOperation, duelItems, shopUseCount, battleWaitingOpponent, rengo, RENGO_AT, mulberry, _fight: fight, _strike: strike, _wantAttack: wantAttack, _aiRengo: aiRengo, _aiShop: aiShop, _aiExplore: aiExplore, _proactiveExplore: proactiveExplore, shopOpen, canCheckPoison, autoPoison, visiblePoison, canClubPoison, antidoteWater, wkind, isRanged, pcOf
   };
   if (typeof module !== 'undefined') module.exports = G.BR;
 })(typeof window !== 'undefined' ? window : globalThis);

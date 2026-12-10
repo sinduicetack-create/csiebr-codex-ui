@@ -4,6 +4,16 @@
 
 後續改動請逐項補記，寫明玩家行為、對應檔案與驗證結果。
 
+## 2026-12-10 發布｜角色、社團與 NPC 補給
+
+- **夜神月**：開場使用角色專屬文字。無限耐久死亡筆記本從背包裝到腕欄，由原地探索先制發現對手時才能寫名。夜神月登場的整局停用普通死亡筆記本掉落。
+- **直死之眼**：兩儀式、兩儀織、遠野志貴與七夜志貴須手持劍系武器才能發動；新都先生保留測試例外。
+- **黑白死亡頭像**：新增 87 張死亡頭像，與既有 8 張合計 95 張；來源配對登錄在 `data.js` 的 `DEAD_PORTRAITS`。新增角色時同步登錄原圖和死亡圖。
+- **體育社**：12 個體育社團耐力支出乘 0.67，與省耐模式再乘 0.5，最後進位。相應武器確實造成傷害時，專精給該系熟練 +2、命中經驗兩倍；弓維持雙系熟練及原本經驗。田徑社保留既有起始耐力、命中與迴避。
+- **靜態社團**：資訊社合成經驗 +10，行動 PC 充電後的首次駭入必成。化學社爆系專精，合成和設陷阱另給爆熟練及經驗 +10。烹飪／茶道被動判毒，可免費下毒、製作解毒劑，食品合成經驗 +10。四社原地發現新道具的機率相對提高 33%，上限 100%。
+- **NPC**：學生減少空等，會多探索與依需求進食。烹飪／茶道 NPC 中毒時可用無毒水製作解毒劑並立即使用。玩家可從「特殊」花一份無毒水製作一份，可堆疊。
+- **實作導覽**：角色腕部和社團資料見 `data.js`；條件、探索和補給見 `engine.js`；開場、頭像、說明書與選單見 `ui.js`。回歸測試使用 `node test/unit.js`。
+
 ## 2026/12/07 交接基準
 
 這份檔案可直接交給 Grok。請以 GitHub 主分支的 `game-codex-ui` 版本作為要延續的程式。下方保留歷次變更與測試紀錄；若歷史條目與本節不同，以本節描述和現行程式為準。
@@ -140,7 +150,7 @@
 - **說明書（`ruleView`）**：結局改寫成真正的流程（一般優勝／駭客勝利＋程式解除碼＋6 小時倒數／安全警報／黑暗結局／政策改變／蠅之王／流局）；新增「特殊事件」（死亡筆記本機率 70/15/10/5、★ 為 70/0/10/20、總統病逝 25%、假金發與假解除碼）、「武器一覽」（由 `D.ITEMS` 自動產生，6 系 284 種，含彈弓／彈珠／軍用小刀與沒彈藥的弓規則）、合成表加備註（由 `D.RECIPES`＋`RECIPE_NOTE`）、「彩蛋」（夜神月、直死角色、幻想鄉同學、同名取代；不含測試角色新都先生）。戰鬥段落加入弓（六系、必中、無彈藥 80%）。數字已對過程式：移動 8～12／探索 15～19 耐力（足傷 13～17／20～24）、六成找人、資訊社 1/4 其他 1/9 駭入、整點前 4 顯示分鐘必敗、恢復速率、防具耐久、社團命中 +25。
 - **版本資訊**：新增 `SOLO 2.0` 與兩則重點；末句「用台大 BR 框架創造屬於我這一代人的梗」旁有 `// TODO Joy` 註記（風格請她自行調整）。
 - **註記更正**：下方 t564u～t570u 舊文寫「沒裝彈的弓算毆系（武器攻擊 0＝空手，e/10 只適用沒子彈的槍）」——實際程式是武器攻擊 **0**（空手），e/10 只適用於沒子彈的槍。
-- `ui.js` 的 `window.__br` 多匯出 `ruleView`、`updatesView` 給測試用。單元測試 558 項全過；備份 `C:\Users\wuzha\br-playtest\backup-2026-12-10-003227-before-t572u`。
+- `ui.js` 的 `window.__br` 多匯出 `ruleView`、`updatesView` 給測試用。單元測試 558 項全過。
 
 ### t571u（2026-12-09 夜，t572u 已上傳）：弓系數值／直死之眼單鈕／夜神月衣服用詞／黑白死亡頭像／Joy 12092300 版導入
 - **弓系新數值（無星號）**：彈弓 10／裝 15（彈珠）、練習用弓 15／3、十字弓 25／7、長弓 35／3、複合弓 40／7（箭矢）。五種弓都放在 `RAND_LO`（跟槍一樣只出現在隨機撿拾池，每次探索撿拾約 0.127%／種；高階池 `RAND_HI` 不再有弓；赤松義生起始仍是十字弓）。`BOW_ATT=0.5` 不變；同攻擊力下期望傷害約為同階槍的 0.58～0.83 倍（對防彈背心是 1.5～2 倍）。注意：`BOW_ATT=0.5` 下，裝彈的弓基礎攻擊（att×0.5＋e）在 att≥約 40 時低於空手（att），要提高可 `setTune({BOW_ATT:0.75})`（0.75 時十字弓≈同階槍），尚待 Joy 決定。
@@ -150,7 +160,7 @@
 - **NPC 學生用死筆**：本來就可能（AI 的 `useDeathNote`），事件 4（總統）NPC 觸發時只有 `s.dnPresident`，`dnPresidentBy` 是 NPC，所以政變原因 `coupCause` 一律是 `coup.cause.sick`；只有玩家自己寫的才是 `coup.cause.note`。沒有 `coup.cause.other`。
 - **黑白死亡頭像**：命名規則「原檔名＋`_dead`」：`img/orig/face/i_{yagami,nanaya,tohno,ryougi_shiki,ryougi_ori,shinto}_dead.jpg`、`assets/th/{komachi,eiki}_dead.webp`（PIL 轉灰階，同尺寸）。`data.js` 的 `DEAD_PORTRAITS`（原路徑→黑白版）登錄；`ui.js` `por()` 在 `a.alive===false` 時自動換圖（戰鬥畫面對手倒下、玩家死亡畫面的屍體狀態 `statusPanel(p,true)` 都用），class 加 `deadimg`，CSS `.dead .por.deadimg{filter:none}` 避免疊加變灰。沒登錄的頭像維持原圖（戰鬥畫面仍用 CSS 變灰）。新增頭像時請一併做 `_dead` 版並登錄。`window.__br` 多匯出 `statusPanel`；engine 匯出 `_encounter`（測試用）。
 - **Joy 12092300 版導入**：30 個 key 依她黃格「你的版本」導入並做機械式校對（全形ＢＲ→BR、半形「...」「…」→「……」、「統總」→「總統」、「的的」→「的」、半形括號／「---」→全形、範本占位行、lightdead 台詞移回 `@@RIGHT@@` 之前、coup 的兩行原因註記→`{COUP_CAUSE}`；alarm 結局她寫「兩個小時」但倒數是六小時，維持「六個小時」；Joy 於 t572u 確認一律六小時）。已定稿的 key 移除 `// TODO Joy 改寫`。待她處理的項目整理在 `劇情填空_待處理_2026-12-09.xlsx`；已導入的舊填空檔移到 `填空備份\2026-12-09-imported\`。
-- 單元測試 526 項全過（`node test/unit.js`）；備份 `C:\Users\wuzha\br-playtest\backup-2026-12-09-230629-before-t571u`。
+- 單元測試 526 項全過（`node test/unit.js`）。
 
 ### 2026/12/09 t564u：弓系武器／夜神月正面處死／直死彩蛋（t564u～t570u，2026-12-09，t572u 已上傳）
 - **導入 Joy 第二輪修改**：`劇情填空_導入後.xlsx` 導入版欄的 12 處（`dn.void.news`、`light.start`、`light.unknown`、`light.ambush`、`pres.rumor.aggressive／looter／hider`、`fake.use.broadcast`、`fake.use.reveal`、結局 `coup／void／lightwin／lightdead`）；空虛結局改名「蠅之王」（`endings.void.title`、優勝者履歷標籤）；政變結局第一段改成 `{COUP_CAUSE}`（`coup.cause.note`：玩家用死筆事件 4 寫了總統／`coup.cause.sick`：開局病逝或別人寫的，見 `engine.js` `coupCause`、`s.dnPresidentBy`）。
@@ -159,10 +169,8 @@
 - **直死彩蛋**：玩家自創角色「七夜 志貴」「遠野 志貴」「兩儀 式」「兩儀 織」（姓名完全吻合）→ 劍系 100、起始多一把軍用小刀、戰鬥畫面多「劈向 死線」（志貴）或「刺向 死點」（兩儀）〔t571u 起合併成同一顆「直死之眼」，紀錄顯示砍／刺，見上節〕：必死、耗 20 耐力、對任何對象（含兵士、監察員、真金發、假金發）都有效；紀錄／進行狀況／公頻各一句（`direct.shiki.line`「{name}被17分割了」、`direct.ryougi.line`「{name}被刺中死點，存在被抹除了」，TODO Joy 改寫）。「新都 先生」（測試角色）同時有夜神月的寫名字（假金發無效）與兩種直死。這些按鈕只出現在探索遭遇戰鬥，分校駭入的戰鬥沒有。
 - **測試**：`node test/unit.js` 461 項全過（t564u 前 392 項；舊的「政府人員免疫」測試改成新規則）；`test/sim.js` 的整體門檻在改動前就是 CHECK FAILED（備份版同），無錯誤、全部打完。
 - 接手注意：`light.refuse` 已不再使用（保留 key）；`instaKill`（`engine.js`）是夜神月／直死共用入口，只在 `pend.type==='enc'` 時有效；弓系判斷用 `isBow／isAmmo／ammoOf／profOf`；新 STORY key 皆標 `// TODO Joy 改寫`，已收進 `劇情填空_2026-12-09b.xlsx`。
-- 備份：`C:\Users\wuzha\br-playtest\backup-2026-12-09-205746-before-bow-light-import`。
 
 ### 2026/12/09 pt568u：補齊頭像（t572u 已上傳）
-- 備份：`C:\Users\wuzha\br-playtest\backup-2026-12-09-215124-before-portraits`。
 - 夜神月：`data.js` `LIGHT_PORTRAIT = 'img/orig/face/i_yagami.jpg'`。
 - 直死角色與新都先生：採「姓名對應表」做法——`data.js` `EGG_PORTRAITS`（七夜志貴／遠野志貴／兩儀式／兩儀織／新都先生），`ui.js` 新增 `eggPortrait(a)`，`por()` 在 npc 判斷之後、幻想鄉判斷之前呼叫它；條件是玩家本人（`a.isP`）且有 `a.direct` 或 `a.testProfile` 旗標，所以同學不會誤用。沒有在 engine 的建立流程加欄位。
 - 轉校手續預覽：`previewHtml(sex, i, fam, giv)`＋`eggPreviewSrc`，姓名輸入框 `input` 事件即時更新；性別／圖示下拉改呼叫 `refreshPreview()`。

@@ -49,17 +49,104 @@
     '兩儀織': 'img/orig/face/i_ryougi_ori.jpg',
     '新都先生': 'img/orig/face/i_shinto.jpg'
   };
-  // 死亡用黑白頭像（t571u）：原圖路徑 → 黑白版路徑（命名：原檔名＋_dead）。角色死亡（a.alive === false）時 ui.js 的 por() 自動換成這一張；
-  // 不在這張表裡的頭像沒有死亡版（戰鬥畫面仍用 CSS 變灰）。新增頭像時請一併加一張 _dead 版並登錄在這裡。
+  // 死亡時以原檔名加 _dead 的獨立黑白圖替換；動畫原圖的死亡版使用靜態畫面。
+  // 新增人物頭像也要補死亡版；test/unit.js 會檢查所有現行來源均已登錄。
   const DEAD_PORTRAITS = {
-    'img/orig/face/i_yagami.jpg': 'img/orig/face/i_yagami_dead.jpg',
-    'img/orig/face/i_nanaya.jpg': 'img/orig/face/i_nanaya_dead.jpg',
-    'img/orig/face/i_tohno.jpg': 'img/orig/face/i_tohno_dead.jpg',
-    'img/orig/face/i_ryougi_shiki.jpg': 'img/orig/face/i_ryougi_shiki_dead.jpg',
-    'img/orig/face/i_ryougi_ori.jpg': 'img/orig/face/i_ryougi_ori_dead.jpg',
-    'img/orig/face/i_shinto.jpg': 'img/orig/face/i_shinto_dead.jpg',
+    'assets/th/alice.webp': 'assets/th/alice_dead.webp',
+    'assets/th/aya.webp': 'assets/th/aya_dead.webp',
+    'assets/th/chen.webp': 'assets/th/chen_dead.webp',
+    'assets/th/cirno.webp': 'assets/th/cirno_dead.webp',
+    'assets/th/daiyousei.webp': 'assets/th/daiyousei_dead.webp',
+    'assets/th/eiki.webp': 'assets/th/eiki_dead.webp',
+    'assets/th/eirin.webp': 'assets/th/eirin_dead.webp',
+    'assets/th/flandre.webp': 'assets/th/flandre_dead.webp',
+    'assets/th/iku.webp': 'assets/th/iku_dead.webp',
+    'assets/th/kaguya.webp': 'assets/th/kaguya_dead.webp',
+    'assets/th/keine.webp': 'assets/th/keine_dead.webp',
+    'assets/th/koakuma.webp': 'assets/th/koakuma_dead.webp',
+    'assets/th/koishi.webp': 'assets/th/koishi_dead.webp',
     'assets/th/komachi.webp': 'assets/th/komachi_dead.webp',
-    'assets/th/eiki.webp': 'assets/th/eiki_dead.webp'
+    'assets/th/letty.webp': 'assets/th/letty_dead.webp',
+    'assets/th/lily.webp': 'assets/th/lily_dead.webp',
+    'assets/th/lunasa.webp': 'assets/th/lunasa_dead.webp',
+    'assets/th/lyrica.webp': 'assets/th/lyrica_dead.webp',
+    'assets/th/marisa.webp': 'assets/th/marisa_dead.webp',
+    'assets/th/meiling.webp': 'assets/th/meiling_dead.webp',
+    'assets/th/merlin.webp': 'assets/th/merlin_dead.webp',
+    'assets/th/mokou.webp': 'assets/th/mokou_dead.webp',
+    'assets/th/mystia.webp': 'assets/th/mystia_dead.webp',
+    'assets/th/okina.webp': 'assets/th/okina_dead.webp',
+    'assets/th/patchouli.webp': 'assets/th/patchouli_dead.webp',
+    'assets/th/ran.webp': 'assets/th/ran_dead.webp',
+    'assets/th/reimu.webp': 'assets/th/reimu_dead.webp',
+    'assets/th/reisen.webp': 'assets/th/reisen_dead.webp',
+    'assets/th/remilia.webp': 'assets/th/remilia_dead.webp',
+    'assets/th/rumia.webp': 'assets/th/rumia_dead.webp',
+    'assets/th/sakuya.webp': 'assets/th/sakuya_dead.webp',
+    'assets/th/satori.webp': 'assets/th/satori_dead.webp',
+    'assets/th/suika.webp': 'assets/th/suika_dead.webp',
+    'assets/th/tenshi.webp': 'assets/th/tenshi_dead.webp',
+    'assets/th/tewi.webp': 'assets/th/tewi_dead.webp',
+    'assets/th/toyohime.webp': 'assets/th/toyohime_dead.webp',
+    'assets/th/wriggle.webp': 'assets/th/wriggle_dead.webp',
+    'assets/th/yorihime.webp': 'assets/th/yorihime_dead.webp',
+    'assets/th/youmu.webp': 'assets/th/youmu_dead.webp',
+    'assets/th/yukari.webp': 'assets/th/yukari_dead.webp',
+    'assets/th/yuyuko.webp': 'assets/th/yuyuko_dead.webp',
+    'img/orig/face/i_akamatsu.jpg': 'img/orig/face/i_akamatsu_dead.jpg',
+    'img/orig/face/i_duki.jpg': 'img/orig/face/i_duki_dead.jpg',
+    'img/orig/face/i_eto.jpg': 'img/orig/face/i_eto_dead.jpg',
+    'img/orig/face/i_fujiyoshi.jpg': 'img/orig/face/i_fujiyoshi_dead.jpg',
+    'img/orig/face/i_haruka.jpg': 'img/orig/face/i_haruka_dead.jpg',
+    'img/orig/face/i_hatagami.jpg': 'img/orig/face/i_hatagami_dead.jpg',
+    'img/orig/face/i_hayashida.jpg': 'img/orig/face/i_hayashida_dead.jpg',
+    'img/orig/face/i_hirono.jpg': 'img/orig/face/i_hirono_dead.jpg',
+    'img/orig/face/i_inada.jpg': 'img/orig/face/i_inada_dead.jpg',
+    'img/orig/face/i_kanai.jpg': 'img/orig/face/i_kanai_dead.jpg',
+    'img/orig/face/i_kato.jpg': 'img/orig/face/i_kato_dead.jpg',
+    'img/orig/face/i_kawada.jpg': 'img/orig/face/i_kawada_dead.jpg',
+    'img/orig/face/i_keita.jpg': 'img/orig/face/i_keita_dead.jpg',
+    'img/orig/face/i_kiriyama.jpg': 'img/orig/face/i_kiriyama_dead.jpg',
+    'img/orig/face/i_kondou.jpg': 'img/orig/face/i_kondou_dead.jpg',
+    'img/orig/face/i_kotohiki.jpg': 'img/orig/face/i_kotohiki_dead.jpg',
+    'img/orig/face/i_kuninobu.jpg': 'img/orig/face/i_kuninobu_dead.jpg',
+    'img/orig/face/i_kuramoto.jpg': 'img/orig/face/i_kuramoto_dead.jpg',
+    'img/orig/face/i_kuronaga.jpg': 'img/orig/face/i_kuronaga_dead.jpg',
+    'img/orig/face/i_matsui.jpg': 'img/orig/face/i_matsui_dead.jpg',
+    'img/orig/face/i_mimura.jpg': 'img/orig/face/i_mimura_dead.jpg',
+    'img/orig/face/i_minami.jpg': 'img/orig/face/i_minami_dead.jpg',
+    'img/orig/face/i_motobuchi.jpg': 'img/orig/face/i_motobuchi_dead.jpg',
+    'img/orig/face/i_nanahara.jpg': 'img/orig/face/i_nanahara_dead.jpg',
+    'img/orig/face/i_nanaya.jpg': 'img/orig/face/i_nanaya_dead.jpg',
+    'img/orig/face/i_niida.jpg': 'img/orig/face/i_niida_dead.jpg',
+    'img/orig/face/i_noda.jpg': 'img/orig/face/i_noda_dead.jpg',
+    'img/orig/face/i_nomura.jpg': 'img/orig/face/i_nomura_dead.jpg',
+    'img/orig/face/i_noriko.jpg': 'img/orig/face/i_noriko_dead.jpg',
+    'img/orig/face/i_numai.jpg': 'img/orig/face/i_numai_dead.jpg',
+    'img/orig/face/i_oda.jpg': 'img/orig/face/i_oda_dead.jpg',
+    'img/orig/face/i_ooki.jpg': 'img/orig/face/i_ooki_dead.jpg',
+    'img/orig/face/i_ryougi_ori.jpg': 'img/orig/face/i_ryougi_ori_dead.jpg',
+    'img/orig/face/i_ryougi_shiki.jpg': 'img/orig/face/i_ryougi_shiki_dead.jpg',
+    'img/orig/face/i_sakaki.jpg': 'img/orig/face/i_sakaki_dead.jpg',
+    'img/orig/face/i_sakamochi.jpg': 'img/orig/face/i_sakamochi_dead.jpg',
+    'img/orig/face/i_sakura.jpg': 'img/orig/face/i_sakura_dead.jpg',
+    'img/orig/face/i_sasagawa.jpg': 'img/orig/face/i_sasagawa_dead.jpg',
+    'img/orig/face/i_shinto.jpg': 'img/orig/face/i_shinto_dead.jpg',
+    'img/orig/face/i_souma.jpg': 'img/orig/face/i_souma_dead.jpg',
+    'img/orig/face/i_sugimura.jpg': 'img/orig/face/i_sugimura_dead.jpg',
+    'img/orig/face/i_tahara.jpg': 'img/orig/face/i_tahara_dead.jpg',
+    'img/orig/face/i_takako.jpg': 'img/orig/face/i_takako_dead.jpg',
+    'img/orig/face/i_takiguchi.jpg': 'img/orig/face/i_takiguchi_dead.jpg',
+    'img/orig/face/i_tendo.jpg': 'img/orig/face/i_tendo_dead.jpg',
+    'img/orig/face/i_tohno.jpg': 'img/orig/face/i_tohno_dead.jpg',
+    'img/orig/face/i_utsumi.jpg': 'img/orig/face/i_utsumi_dead.jpg',
+    'img/orig/face/i_yagami.jpg': 'img/orig/face/i_yagami_dead.jpg',
+    'img/orig/face/i_yahagi.jpg': 'img/orig/face/i_yahagi_dead.jpg',
+    'img/orig/face/i_yamamoto.jpg': 'img/orig/face/i_yamamoto_dead.jpg',
+    'img/orig/face/i_yuka.jpg': 'img/orig/face/i_yuka_dead.jpg',
+    'img/orig/face/i_yukiko.jpg': 'img/orig/face/i_yukiko_dead.jpg',
+    'img/orig/face/i_yumiko.jpg': 'img/orig/face/i_yumiko_dead.jpg',
+    'img/orig/face/i_yutaka.jpg': 'img/orig/face/i_yutaka_dead.jpg'
   };
   const ITEMS0 = {
     '制服': { k: "DB", e: 5, d: 30, start: 1 },
@@ -91,24 +178,30 @@
 
   // 基本社團：原版社團及新增社團
   const CLUBS = [
-    { n: '射擊社', prof: { 槍: 20 }, hit: { 槍: 25 }, note: '槍系熟練度 20，槍系基礎命中 +25 個百分點' },
-    { n: '弓道社', prof: { 投: 10, 槍: 10 }, hit: { 槍: 25 }, note: '投系、槍系熟練度各 10（弓系武器攻擊同時提升兩系）；槍系基礎命中 +25 個百分點' },
-    { n: '空手道社', prof: { 毆: 20 }, hit: { 毆: 25 }, note: '毆系熟練度 20，毆系與空手基礎命中 +25 個百分點' },
-    { n: '格鬥社', prof: {}, hit: { 毆: 25 }, note: '毆系與空手基礎命中 +25 個百分點' },
-    { n: '擊劍社', prof: { 斬: 20 }, note: '劍系熟練度 20' },
-    { n: '劍道社', prof: { 斬: 20 }, note: '劍系熟練度 20' },
-    { n: '化學社', prof: { 爆: 20 }, note: '爆系熟練度 20；設陷阱有加成，化學合成（火藥、炸彈類）有經驗值' },
-    { n: '籃球社', prof: { 投: 20 }, note: '投系熟練度 20' },
-    { n: '拳擊社', prof: { 毆: 20 }, note: '毆系熟練度 20' },
-    { n: '資訊社', prof: {}, note: 'Hacking 成功率極高（共筆：約 1/4，其他社團約 1/9）；合成有經驗值' },
-    { n: '田徑社', prof: {}, note: '初始耐力與上限 450，所有耐力消耗減半（可與省耐模式疊加），回避／命中提升' },
-    { n: '烹飪社', prof: {}, note: '可「檢查毒物」（耗耐力 30），下毒傷害兩倍，合成食物有經驗值' }
+    { n: '射擊社', sport: '槍', prof: { 槍: 20 }, hit: { 槍: 25 }, note: '槍系熟練度 20，槍系基礎命中 +25 個百分點' },
+    { n: '弓道社', sport: '槍', prof: { 投: 10, 槍: 10 }, hit: { 槍: 25 }, note: '投系、槍系熟練度各 10（弓系武器攻擊同時提升兩系）；槍系基礎命中 +25 個百分點' },
+    { n: '空手道社', sport: '毆', prof: { 毆: 20 }, hit: { 毆: 25 }, note: '毆系熟練度 20，毆系與空手基礎命中 +25 個百分點' },
+    { n: '格鬥社', sport: '毆', prof: {}, hit: { 毆: 25 }, note: '毆系與空手基礎命中 +25 個百分點，初始耐力與上限 300' },
+    { n: '擊劍社', sport: '斬', prof: { 斬: 20 }, note: '劍系熟練度 20' },
+    { n: '劍道社', sport: '斬', prof: { 斬: 20 }, note: '劍系熟練度 20' },
+    { n: '化學社', staticClub: true, specialty: '爆', prof: { 爆: 20 }, note: '爆系熟練度 20；爆系命中時熟練與命中經驗 ×2；設陷阱或合成成功時爆系熟練、經驗各 +10' },
+    { n: '籃球社', sport: '投', prof: { 投: 20 }, note: '投系熟練度 20' },
+    { n: '拳擊社', sport: '毆', prof: { 毆: 20 }, note: '毆系熟練度 20' },
+    { n: '資訊社', staticClub: true, prof: {}, note: '行動PC 有電即可駭入，成功率 100%（不受整點限制、不會弄壞行動PC）；合成成功經驗 +10' },
+    { n: '田徑社', sport: '', prof: {}, note: '初始耐力與上限 450，回避／命中提升；無指定武器專精' },
+    { n: '烹飪社', staticClub: true, prof: {}, note: '直接看出食物有無毒素；下毒不耗道具或耐力，毒傷 ×2，合成食物或成功下毒經驗 +10；一份無毒的水可製成解毒劑' }
   ];
 
   const BR_CLUBS = [
-    ...['排球社', '足球社', '棒球社'].map(n => ({ n, prof: { 投: 20 } })),
-    { n: '茶道社', prof: {} }
+    ...['排球社', '足球社', '棒球社'].map(n => ({ n, sport: '投', prof: { 投: 20 }, note: '投系熟練度 20' })),
+    { n: '茶道社', staticClub: true, prof: {}, note: '直接看出食物有無毒素；下毒不耗道具或耐力，毒傷 ×2，合成食物或成功下毒經驗 +10；一份無毒的水可製成解毒劑' }
   ];
+
+  const CLUB_BY_NAME = Object.fromEntries([...CLUBS, ...BR_CLUBS].map(c => [c.n, c]));
+  const SPORT_STAMINA_PAY = 67; // 體育系支付原消耗的 67%，取整留給引擎。
+  const STATIC_FIND_BONUS = 0.33;
+  const clubNote = c => c ? c.note + (c.staticClub ? '；原地探索的新道具發現率相對提高 33%' : '') + (c.sport === undefined ? '' :
+    `；耐力消耗減免 ${100 - SPORT_STAMINA_PAY}%（可與省耐模式疊加）${c.sport ? '；' + (c.sport === '斬' ? '劍' : c.sport) + '系命中時熟練與命中經驗 ×2' : ''}`) : '';
 
   // ===== 原版物品表（tools/build_items.py 從原站共筆整理 → items_orig.js）=====
   const O = G.BR_ORIG || (typeof require !== 'undefined' ? (require('./items_orig.js'), G.BR_ORIG) : null);
@@ -158,7 +251,7 @@
   Object.assign(ITEMS, {
     '■DeathNote■': { k: 'Y', e: 1, d: 1 },
     '★DeathNote★': { k: 'Y', e: 1, d: 1 }, // 蘋果＋■DeathNote■ 合成
-    '𝙳Ǝ⊲⊢𝙷 𝙽𝟎⊢𝙴♾️': { k: 'Y', e: 1, d: -1 }, // 夜神月專屬：無限次使用
+    '𝙳Ǝ⊲⊢𝙷 𝙽𝟎⊢𝙴♾️': { k: 'DA', e: 1, d: -1 }, // 夜神月專屬腕部飾品
     '蘋果': { k: 'HB', e: 10, d: 1 }, // 死神的最愛：體力、耐力各回復 10
     '釘棍棒': { k: 'WB', e: ITEMS['棍棒'].e + 20, d: ITEMS['棍棒'].d },
     '簡易雷達●改': { k: 'Y', e: 9, d: 3 },
@@ -697,5 +790,5 @@
     }
   };
 
-  G.BRDATA = { LIGHT_PORTRAIT, EGG_PORTRAITS, DEAD_PORTRAITS, STORY, START_W, START_X, RAND_LO, RAND_HI, TOUHOU, PROF_KEYS, AREAS, SCHOOL, CLINIC, OLDSCHOOL, KIND_LABEL, WKIND, ITEMS, RECIPES, CLUBS, BR_CLUBS, BASIC_POL, BATTLE_POL, WEATHERS, SHOP, BR_STUDENTS, FAM, GIV_M, GIV_F, PERS, PHRASES, LASTS, MOTTOS, CHAT, FLAVOR_EXPLORE, ICONS, NPC_ICONS, MAP_TILES };
+  G.BRDATA = { LIGHT_PORTRAIT, EGG_PORTRAITS, DEAD_PORTRAITS, STORY, START_W, START_X, RAND_LO, RAND_HI, TOUHOU, PROF_KEYS, AREAS, SCHOOL, CLINIC, OLDSCHOOL, KIND_LABEL, WKIND, ITEMS, RECIPES, CLUBS, BR_CLUBS, CLUB_BY_NAME, SPORT_STAMINA_PAY, STATIC_FIND_BONUS, clubNote, BASIC_POL, BATTLE_POL, WEATHERS, SHOP, BR_STUDENTS, FAM, GIV_M, GIV_F, PERS, PHRASES, LASTS, MOTTOS, CHAT, FLAVOR_EXPLORE, ICONS, NPC_ICONS, MAP_TILES };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -19,7 +19,7 @@
 
   const FACE = n => `${O}face/${n}.jpg`;
   function npcFace(a) { const k = Object.keys(D.NPC_ICONS).find(x => a.name.includes(x)); return D.NPC_ICONS[k || '金發']; }
-  // 死亡用黑白頭像（t571u）：D.DEAD_PORTRAITS 有登錄的頭像，角色死亡時換成 _dead 版；沒登錄的維持原圖（戰鬥畫面另有 CSS 變灰）
+  // 死亡用黑白頭像（t571u）：D.DEAD_PORTRAITS 有登錄的頭像，角色死亡時換成 _dead 版；無登錄的保留原圖（戰鬥畫面仍有 CSS 後備）
   const deadSrc = (src, dead) => (dead && (D.DEAD_PORTRAITS || {})[src]) || src;
   function porImg(src, size, alt, dead) { const s2 = deadSrc(src, dead); return `<span class="por ${size} im${s2 !== src ? ' deadimg' : ''}"><img src="${s2}" alt="${esc(alt || '')}" loading="lazy" decoding="async"></span>`; }
   // 彩蛋頭像：夜神月（a.light）→ LIGHT_PORTRAIT；直死角色（a.direct）與測試角色新都先生（a.testProfile）→ EGG_PORTRAITS[姓名]（只限玩家本人）
@@ -33,7 +33,7 @@
     if (a.npc) return porImg(FACE(npcFace(a)), size, a.name, dead);
     if (a.light || a.direct || a.testProfile) { const ep = eggPortrait(a); if (ep) return porImg(ep, size, a.name, dead); if (a.light) return `<span class="por ${size} th noimg" title="${esc(a.name)}">${esc(a.name.slice(0, size === 's' ? 1 : 4))}</span>`; } // 彩蛋頭像：見 eggPortrait
     const th = a.th && D.TOUHOU.find(c => c.id === a.th);
-    if (th && th.img) { const src = `assets/th/${th.id}.webp`, s2 = deadSrc(src, dead); return `<span class="por ${size} th${th.img === 'blink' ? ' blink' : ''}${s2 !== src ? ' deadimg' : ''}"><img src="${s2}" alt="${esc(a.name)}" loading="lazy" decoding="async"></span>`; }
+    if (th && th.img) { const src = `assets/th/${th.id}.webp`, s2 = deadSrc(src, dead); return `<span class="por ${size} th${!dead && th.img === 'blink' ? ' blink' : ''}${s2 !== src ? ' deadimg' : ''}"><img src="${s2}" alt="${esc(a.name)}" loading="lazy" decoding="async"></span>`; }
     if (th) return `<span class="por ${size} th noimg" title="${esc(a.name)}">${esc(a.name.slice(0, size === 's' ? 1 : 4))}</span>`;
     const L = D.ICONS[a.sex] || D.ICONS.M;
     return porImg(FACE(L[(a.por || 0) % L.length]), size, a.name, dead);
@@ -124,7 +124,7 @@
   const hackItemNotes = new Map([
     ['行動電話', '駭入材料。與 PowerBook 合成行動PC。可能是開局分發品，福利社在第二波禁區後也會上架。'],
     ['PowerBook', '駭入材料。與行動電話合成行動PC。可在清水池探索，福利社在第二波禁區後也會上架。'],
-    ['行動PC', '駭入用道具。使用電池充電後，可從「特殊」或本列發動駭入。每次通常耗 1 格電，每個整點的前 4 分鐘（XX:00–XX:03）一定失敗。'],
+    ['行動PC', '駭入用道具。使用電池充電後，可從「特殊」或本列發動駭入。每次通常耗 1 格電。資訊社駭入必成功，其他社團每個整點的前 4 分鐘（XX:00–XX:03）一定失敗。'],
     ['電池', '可替行動PC補電。背包有行動PC時會優先充它；沒有時可替雷達換電池。'],
     ['雷達用電池', '可替雷達或行動PC補電。行動PC沒電或背包沒有雷達時，會優先充行動PC。']
   ]);
@@ -149,7 +149,7 @@
     ['磨刀石', '使用時手上須裝備劍系武器。攻擊力 +5、有限耐久 +5，並獲得 1 點經驗。'],
     ['■DeathNote■', B.story('dn.item.note')],
     ['★DeathNote★', B.story('star.note.desc')],
-    [B.LIGHT_NOTE, B.story('light.note.desc')],
+    [B.LIGHT_NOTE, B.story('light.note.desc') + ' 先裝備在腕欄，再原地探索找到對手。'],
     ['蘋果', B.story('apple.note')],
     ['輕油', '合成用道具。不能食用。'],
     ['汽油', '合成用道具。不能食用。'],
@@ -167,7 +167,7 @@
     ['簡易軍用雷達●改', '下次探索必定找出同區活人（如有），並在地圖顯示周圍九宮格的活人。與電池或雷達用電池合成可充電，上限 10 格。'],
     ['■軍用雷達■', '下次探索必定找出同區活人（如有），並在地圖顯示周圍九宮格的活人。不限使用次數。']
   ]);
-  function itemName(item, key, showPoisonCheck = false) {
+  function itemName(item, key, poison = null) {
     const name = esc(item.n);
     const notes = [];
     if (B.isArmor(item)) {
@@ -177,11 +177,9 @@
     if (item.n === '毒物判定指南' && item.k === 'DA') notes.push('佩戴後可使用「特殊 → 檢查毒物」，一般消耗 30 耐力，省耐模式時消耗 15。');
     if (item.n === '程式解除碼') notes.push(B.story('item.code.note'));
     if (item.n === '攜行用腰包' && item.k === 'DO') notes.push('佩戴後所持品增加 4 格，總共可放 10 格。腰包損壞時，放不回原有 6 格的物品會掉在地上。');
-    if (showPoisonCheck && B.isUncheckableFood(item)) {
-      notes.push('驗毒結果：無法驗。這種東西不像能判定的食物。');
-    } else if (showPoisonCheck && B.isFood(item) && typeof item.poisonChecked === 'boolean') {
-      notes.push(item.poisonChecked ? '驗毒結果：這份食物聞起來不對勁。' : '驗毒結果：這份食物看起來沒有問題。');
-    }
+    if (poison === 'uncheckable') notes.push('無法驗。這種東西不像能判定的食物。');
+    else if (poison === 'poison') notes.push('這份食物有毒。');
+    else if (poison === 'safe') notes.push('未發現毒素。');
     const hackNote = hackItemNotes.get(item.n);
     if (hackNote) {
       notes.push(hackNote);
@@ -236,7 +234,8 @@
     const canUse = view === 'game' && !corpse && !sub && !S.pend && !p.rest;
     const inv = p.items.map((item, i) => {
       const handle = canUse && item ? `<span class="bag-handle" data-bag-source="${i}" aria-hidden="true" title="拖曳整理">⠿</span>` : '';
-      const cells = item ? `<td>${handle}${itemName(item, 'bag:' + i, view === 'game' && B.canCheckPoison(p))}${!corpse ? armorUpgrade(p, item) : ''}</td><td>${item.e}</td><td>${dlabel(item.d)}</td><td class="kind">【${D.KIND_LABEL[item.k]}】</td>` : '<td>無</td><td>-</td><td>-</td><td>-</td>';
+      const poison = view === 'game' ? B.visiblePoison(p, item) : null;
+      const cells = item ? `<td>${handle}${itemName(item, 'bag:' + i, poison)}${view === 'game' && B.autoPoison(p) ? poisonBadge(poison) : ''}${!corpse ? armorUpgrade(p, item) : ''}</td><td>${item.e}</td><td>${dlabel(item.d)}</td><td class="kind">【${D.KIND_LABEL[item.k]}】</td>` : '<td>無</td><td>-</td><td>-</td><td>-</td>';
       const action = canUse ? `<td class="item-action">${item ? itemButton(p, item, i) + quickButton('bag-select', i, '整理') : ''}</td>` : '';
       return `<tr${canUse ? ` data-bag-target="${i}"` : ''}>${cells}${action}</tr>`;
     }).join('');
@@ -300,7 +299,7 @@
       guidance = missing.length ? `需要行動電話與 PowerBook 合成行動PC。還缺：${missing.join('、')}。` : '行動電話和 PowerBook 已備齊。';
       if (!missing.length) action = quickButton('special-action', 'assemble-pc', '合成行動PC', true);
     }
-    const hour = pc?.d > 0 ? `<div class="r" data-hack-hour ${B.hourWindow(S) ? '' : 'hidden'}>整點前後（XX:00–XX:03）嘗試一定失敗。</div>` : '';
+    const hour = p.club !== '資訊社' && pc?.d > 0 ? `<div class="r" data-hack-hour ${B.hourWindow(S) ? '' : 'hidden'}>整點前後（XX:00–XX:03）嘗試一定失敗。</div>` : '';
     return `<div class="hack-controls"><strong>駭入系統</strong><div>${guidance}</div>${hour}${action}</div>`;
   }
 
@@ -317,6 +316,7 @@
     const sp = [['policy', '行動方針'], ['team', '隊伍'], ['profile', '修改個人資料']];
     if (atShop) sp.push(['shop', '福利社']);
     if (B.canCheckPoison(p)) sp.push(['poisoncheck', '檢查毒物']);
+    if (B.autoPoison(p)) sp.push(['clubpoison', '下毒（不耗道具）'], ['brew-antidote', '製作解毒劑']);
     const group = (label, action, options) => `<div class="quick-group"><div class="quick-label">${label}</div><div class="quick-actions">${options.map(([value, name]) => quickButton(action, value, name)).join('')}</div></div>`;
     const canExplore = p.area !== D.SCHOOL || B.schoolOpen(S);
     const radarReady = p.radarReady ? '<div class="g small">雷達已就緒。</div>' : '';
@@ -387,7 +387,12 @@
 
   function subCmd(p) {
     switch (sub) {
-      case 'poison': return `<div class="q">要在哪個食物裡下毒？</div><div class="sub">${itemRadios(p, x => B.isFood(x) && x.k !== 'HB')}${back}</div>${okBtn}`;
+      case 'poison': return `<div class="q">要在哪個食物裡下毒？</div><div class="sub">${itemRadios(p, B.isPoisonableFood)}${back}</div>${okBtn}`;
+      case 'brew-antidote': return `<div class="q">用一份無毒的水製作一份解毒劑。</div><div class="sub">${p.items.some(B.antidoteWater) ? itemRadios(p, B.antidoteWater) : '<div>背包沒有無毒的水。</div>'}${back}</div>${okBtn}`;
+      case 'clubpoison': {
+        const valid = x => B.canClubPoison(p, x);
+        return `<div class="q">選一份未下毒的食物。不消耗毒藥或耐力。</div><div class="sub">${p.items.some(valid) ? itemRadios(p, valid) : '<div>沒有可下毒的食物。</div>'}${back}</div>${okBtn}`;
+      }
       case 'drop': return `<div class="q">要丟棄什麼？</div><div class="sub">${itemRadios(p)}${back}</div><div class="small">丟在地上的東西會留在這個區域，誰都可能撿走。</div>${okBtn}`;
       case 'combine': return `<div class="q">要合成哪些物品？</div>${recipeChoices(p)}<div class="sub">物品一 ${itemSelect(p, 'c1')}<br>物品二 ${itemSelect(p, 'c2')}<br>物品三 ${itemSelect(p, 'c3')}<br>${back}</div><div class="quick-actions">${quickButton('subok', '', '合成', true)}</div>`;
       case 'organize': return `<div class="q">整理哪兩個物品？</div><div class="sub">${itemSelect(p, 'o1')} ⇄ ${itemSelect(p, 'o2', true)}<br><span class="small">同名同效的可堆疊道具會合併，混入毒品會使整疊有毒。子彈可裝入目標槍械。</span><br>${back}</div>${okBtn}`;
@@ -439,12 +444,13 @@
         </div>
       </div></div>`;
   }
-  function poisonBadge(it) {
-    if (it.poisonChecked === 'uncheckable') return ' <span class="y">〔無法驗〕</span>';
-    if (typeof it.poisonChecked === 'boolean') return it.poisonChecked ? ' <span class="r">〔聞起來不對勁〕</span>' : ' <span class="g">〔看起來沒有問題〕</span>';
+  function poisonBadge(status) {
+    if (status === 'uncheckable') return ' <span class="y">〔無法驗〕</span>';
+    if (status === 'poison') return ' <span class="r">〔有毒〕</span>';
+    if (status === 'safe') return ' <span class="g">〔無毒〕</span>';
     return '';
   }
-  const itLine = (it, key, check = false) => `${itemName(it, key, check)} <span class="small">效${it.e} ${B.isGun(it) ? '彈' : '數'}${dlabel(it.d)} ${D.KIND_LABEL[it.k] || ''}</span>${check ? poisonBadge(it) : ''}`;
+  const itLine = (it, key, check = null) => `${itemName(it, key, check)} <span class="small">效${it.e} ${B.isGun(it) ? '彈' : '數'}${dlabel(it.d)} ${D.KIND_LABEL[it.k] || ''}</span>${poisonBadge(check)}`;
   // BR1.19 ITEMGET 後的處理畫面：「要如何處理這個道具？」捨棄／撿；放不下時「丟掉哪個？」
   function directEquipButton(p, item, action, value) {
     const plan = B.directEquipPlan(p, item);
@@ -463,13 +469,13 @@
 
   function itemCmd(p) {
     const pd = S.pend, it = pd.it, full = pd.full || B.freeSlot(p) < 0;
-    const head = `<div class="q">${itLine(it, 'found')}${armorUpgrade(p, it)} <span class="c">${pd.tp || ''}</span> 發現。</div><div class="small">${esc(pd.note || '')}</div>`;
+    const head = `<div class="q">${itLine(it, 'found', B.visiblePoison(p, it))}${armorUpgrade(p, it)} <span class="c">${pd.tp || ''}</span> 發現。</div><div class="small">${esc(pd.note || '')}</div>`;
     const leave = quickButton('pick-item', 'leave', '放棄（留在原地）');
     const use = B.canUseFound(it) ? quickButton('pick-item', 'use', B.isFood(it) ? '立即食用' : '立即使用') : '';
     const equip = directEquipButton(p, it, 'pick-item', 'equip');
     if (!full) return `${head}<div class="quick-actions">${quickButton('pick-item', 'take', '拾取', true)}${equip}${use}${leave}</div>`;
     return `${head}<div class="q">背包已滿。要用哪件物品交換？</div>${use || equip ? `<div class="quick-actions">${use}${equip}</div>` : ''}
-      <div class="quick-list">${p.items.map((item, i) => item ? `<div class="quick-loot">${itLine(item, 'swap:' + i)}${quickButton('pick-item', 'swap:' + i, '交換')}</div>` : '').join('')}${leave}</div>`;
+      <div class="quick-list">${p.items.map((item, i) => item ? `<div class="quick-loot">${itLine(item, 'swap:' + i, B.visiblePoison(p, item))}${quickButton('pick-item', 'swap:' + i, '交換')}</div>` : '').join('')}${leave}</div>`;
   }
   function condText(e) { if (!e.alive) return '<span class="r">死亡</span>'; const r = e.hp / e.mhp; return r > 0.7 ? '<span class="g">健康</span>' : r > 0.4 ? '<span class="y">注意</span>' : r > 0.15 ? '<span class="r">危險</span>' : '<span class="r">瀕死</span>'; }
   function lootVitals(p, meal) {
@@ -507,26 +513,25 @@
         <label for="bmsg">訊息</label><input type="text" id="bmsg" maxlength="30" style="width:100%">
         <div class="quick-actions">
           ${quickButton('battle', 'attack', `${B.ATKNAME[k]}（${PROF_LBL[k]}:${p.prof[k]}）`, true)}
-          ${p.light || p.testProfile ? quickButton('battle', 'write', B.story('light.btn')) : ''}
-          ${p.direct || p.testProfile ? quickButton('battle', 'direct', B.story('direct.btn')) : ''}
+          ${B.canWriteName(S, p) ? quickButton('battle', 'write', B.story('light.btn')) : ''}
+          ${B.canDirectKill(S, p) ? quickButton('battle', 'direct', B.story('direct.btn')) : ''}
           
           ${quickButton('battle', 'leave', '逃跑')}
         </div><div class="battle-availability y" data-battle-availability></div>`;
     } else if (pd.type === 'loot' || pd.type === 'corpse') {
       const opts = B.lootOptions(e), sw = pd.swapFor && opts.find(o => o.src === pd.swapFor);
       const where = o => o.src === 'w' ? '（武器）' : o.src.startsWith('eq:') ? '（防具）' : '';
-      const lootChecked = it => B.canCheckPoison(p) && B.isFood(it) && it.poisonChecked !== undefined;
       const canCheckLoot = B.canCheckPoison(p) && e.items.some(it => B.isFood(it) && it.poisonChecked === undefined);
       const checkLootButton = canCheckLoot ? quickButton('loot-item', 'check', `毒見（檢查身上的食物，耗耐力 ${B.staminaCost(S, B.COST.poisonCheck, p)}）`) : '';
       const eatLootButton = o => B.isFood(o.it) && B.canUseFound(o.it)
         ? quickButton('loot-item', 'eat:' + o.src, '直接食用')
         : '';
-      cmd = sw ? `<div class="q">${itLine(sw.it, 'loot-swap')}${armorUpgrade(p, sw.it)}<br>背包已滿。要用哪件物品交換？</div><div class="quick-list">
-          ${p.items.map((item, i) => item ? `<div class="quick-loot">${itLine(item, 'swap:' + i)}${quickButton('loot-item', 'swap:' + i, '交換')}</div>` : '').join('')}
+      cmd = sw ? `<div class="q">${itLine(sw.it, 'loot-swap', B.visiblePoison(p, sw.it))}${armorUpgrade(p, sw.it)}<br>背包已滿。要用哪件物品交換？</div><div class="quick-list">
+          ${p.items.map((item, i) => item ? `<div class="quick-loot">${itLine(item, 'swap:' + i, B.visiblePoison(p, item))}${quickButton('loot-item', 'swap:' + i, '交換')}</div>` : '').join('')}
           ${directEquipButton(p, sw.it, 'loot-item', 'equip:' + sw.src)}${eatLootButton(sw)}
           ${quickButton('loot-item', 'swap:-1', '不拿這件')}</div>`
         : `<div class="q">${opts.length ? '要奪走什麼？' : '屍體上已沒有物品。'}</div><div class="small">背包：${p.items.filter(Boolean).length}/${p.items.length}</div>${pd.warn ? `<div class="warn">${pd.warn}</div>` : ''}<div class="quick-list">
-          ${opts.map(o => `<div class="quick-loot">${itLine(o.it, 'loot:' + o.src, lootChecked(o.it))}${where(o)}${armorUpgrade(p, o.it)}<div class="quick-actions">${quickButton('loot-item', o.src, '拿取')}${directEquipButton(p, o.it, 'loot-item', 'equip:' + o.src)}${eatLootButton(o)}</div></div>`).join('')}
+          ${opts.map(o => `<div class="quick-loot">${itLine(o.it, 'loot:' + o.src, B.visiblePoison(p, o.it))}${where(o)}${armorUpgrade(p, o.it)}<div class="quick-actions">${quickButton('loot-item', o.src, '拿取')}${directEquipButton(p, o.it, 'loot-item', 'equip:' + o.src)}${eatLootButton(o)}</div></div>`).join('')}
           ${checkLootButton}${quickButton('loot-item', 'none', '離開')}</div>`;
     } else cmd = quickButton('battle', 'leave', '返回');
     const a = D.AREAS[p.area];
@@ -617,12 +622,12 @@
       </table>
       <div class="page" style="max-width:420px;margin:10px auto;text-align:center">${esc(p.name)}${p.sex === 'M' ? '決定了吧？' : '是嗎？'}<br><br>
       轉校急急忙忙，不過，明天是修學旅行。<br>你也真幸運，千萬記著不要遲到！<br><br>
-      <span class="small">社團：${D.CLUBS.find(c => c.n === p.club).note}<br>隨身行李：${p.items.filter(Boolean).map(x => esc(x.n)).join('、')}（開始遊戲後可從所持品直接裝備武器）</span></div>
+      <span class="small">社團：${D.clubNote(D.CLUB_BY_NAME[p.club])}<br>隨身行李：${p.items.filter(Boolean).map(x => esc(x.n)).join('、')}（開始遊戲後可從所持品直接裝備武器）</span></div>
       <div style="text-align:center"><button class="big" data-act="tostory">修學旅行出發</button></div></div>`;
   }
   // BR1.19 regist.cgi「登錄完成」原文（時間規則與本機版不同，下面另外註明）
   function storyView() {
-    const L = ['張開眼睛後，發現自己在一個像教室的地方。我不是應該去了修學旅行嗎···？', '「對了，在去修學旅行的巴士中忽然睡意襲來···」',
+    const L = P().light ? B.story('light.start').split('\n') : ['張開眼睛後，發現自己在一個像教室的地方。我不是應該去了修學旅行嗎···？', '「對了，在去修學旅行的巴士中忽然睡意襲來···」',
       '縱覽四周，看見其他的學生好像也在。用心地看的話，發現了大家的頸上套上了銀色項圈，', '用手碰自己的頸，也感覺到冷冷的金屬觸感。',
       '正在疑惑大家為什麼都套上同樣的那個銀色項圈的時候...', '突然，從前面的門，一個男人全副武裝裝備的軍人走了進來···。', '%FACE',
       '「大家好，一年前的時候我也是這次計劃的擔當者。很榮幸能再擔任此次計劃的任務。很好！',
@@ -752,7 +757,7 @@
   }
   // 總統已死（開局病逝或死亡筆記本事件 4）：大人們都不在了，廣播沒有人，進行狀況的金發頭像改成 NO SIGNAL（t577u）
   const signalLost = s => !!(s && s.dnPresident);
-  const broadcasterPor = s => signalLost(s) ? porImg(FACE('i_nosignal'), 'm', 'NO SIGNAL') : porImg(FACE('i_sakamochi'), 'm', '板持');
+  const broadcasterPor = s => signalLost(s) ? porImg(FACE('i_nosignal'), 'm', 'NO SIGNAL') : porImg(FACE('i_sakamochi'), 'm', '板持', s?.teacherDead);
   function teacherNewsLine(s) {
     if (s.final?.winner === 'escape' || s.over?.type === 'escape') {
       return '……喂？聽得到嗎？快把廣播切回來！……（訊號中斷）';
@@ -868,14 +873,14 @@
   function eggHtml() {
     const names = kind => B.DIRECT_CHARS.filter(c => c[2] === kind).map(c => `「${c[0]}」「${c[1]}」`).join('、');
     return `<h2>彩蛋</h2>開局登錄畫面的「姓」「名」欄輸入下列組合（字要完全一致）就會觸發；觸發後頭像也會換成該角色。<br>
-      <b>夜神月</b>：姓「夜神」、名「月」。開局就拿著不限次數的死亡筆記本「${esc(B.LIGHT_NOTE)}」。遇到對手、進入戰鬥畫面時多一個「寫名字」：<b>指名的對象當場死亡</b>，要消耗 20 耐力（和探索一樣）；名牌是假的（假金發）就沒有反應。真・板持金發、監察員、兵士也寫得死。此外有專屬結局：一般優勝「新世界的神」、打倒金發後解除碼沒人用的黑暗結局，以及死亡時的「夜神月之死」。<br>
-      <b>直死之眼</b>：志貴系 ${names('shiki')}，兩儀系 ${names('ryougi')}。劍系熟練度（斬）開局直接 100，另外多一把軍用小刀；戰鬥畫面只有一個鈕「直死之眼」：<b>砍（志貴）或刺（兩儀）一擊必殺任何對象</b>，兵士、監察員、真假金發都不例外，消耗 20 耐力。<br>
+      <b>夜神月</b>：姓「夜神」、名「月」。開局背包已有不限次數的死亡筆記本「${esc(B.LIGHT_NOTE)}」。先裝備在腕欄，原地探索時由你先發現對手，戰鬥畫面才會有「寫名字」：<b>指名的對象當場死亡</b>，要消耗基礎耐力 20（可減免）；名牌是假的（假金發）就沒有反應。真・板持金發、監察員、兵士也寫得死。此外有專屬結局：一般優勝「新世界的神」、打倒金發後解除碼沒人用的黑暗結局，以及死亡時的「夜神月之死」。<br>
+      <b>直死之眼</b>：志貴系 ${names('shiki')}，兩儀系 ${names('ryougi')}。劍系熟練度（斬）開局直接 100，背包多一把軍用小刀。必須把小刀或其他劍系武器裝在手上，遭遇戰鬥才會出現「直死之眼」：<b>砍（志貴）或刺（兩儀）一擊必殺任何對象</b>，兵士、監察員、真假金發都不例外，基礎耗耐 20（可減免）。<br>
       <b>幻想鄉同學</b>：勾選「幻想鄉同學（彩蛋）」，班上的 41 位同學換成幻想鄉的 41 位少女（頭像與口上都是現成的）。<br>
       <b>同名取代</b>：輸入的姓名和原班同學一樣時，會取代那位同學，不會出現兩個同名的人。`;
   }
   function ruleView() {
     return `<div class="wrap"><h1 class="ttl">說明書</h1>${nav()}<div class="page">
-      <p>這是一個人玩的大逃殺。班上 42 人（你＋41 名電腦同學）被丟到孤島上，只有最後活著的一個人能離開。可在「指令」區直接探索或回復，也可在所持品表直接裝備或食用。</p>
+      <p>這是一個人玩的大逃殺。班上 42 人（你＋41 名電腦同學）被丟到孤島上，只有最後活著的一個人能離開。可在「指令」區直接探索或回復，也可在所持品表直接裝備或食用。電腦同學空閒時更常探索，會用身上的食物補耐力；謹慎和躲藏型仍較少出來。</p>
       <h2>結局</h2>
       <b>一般優勝</b>：隔天 08:00 全島封鎖前，成為島上唯一的生存者。<br>
       <b>駭客勝利（逃脫）</b>：駭入成功後，真・板持金發登場。打倒他之後，他身上會掉出「程式解除碼」，由拿到的人在所持品按「使用」，<b>所有存活者就一起逃離小島</b>，成為追緝中的反動份子。只打倒金發不會結束遊戲：禁區從此永久解除，並開始 <b>6 小時（遊戲顯示時間）倒數</b>，剩最後 1 小時會再提醒一次。<br>
@@ -888,11 +893,11 @@
       <h2>時間</h2>速度 1x 時，遊戲時鐘與現實同步（現實 1 秒＝遊戲 1 秒），這也是新局的預設。速度列可選 1x／4x／20x／80x／240x，數字是遊戲時鐘相對現實的倍率；4x 以上是給想加快的人用的。睡眠、治療等休息補滿時，或戰鬥等待結束時，會自動切回 1x。也可以暫停。勾選「離開時暫停」的話，切走頁面或重新整理都會自動暫停；取消勾選就會像原版一樣，你不在的時候世界照樣運轉。
       <h2>指令</h2><b>移動</b>：到別的區域，耗 8～12 耐力（BR1.19）。<b>原地探索</b>：耗 15～19 耐力。探索（BR1.19 SEARCH2）：六成機會找人——逐一判定能不能發現對方（看你的基本方針、天氣、地區和對方的應戰方針），也可能發現屍體（三成機會可搜身）；沒找到人時可能撿到物品或察覺「什麼人潛藏著」。另外四成是撿物品或遇到地區事件：住宅街的烏鴉、山岳地帶的落石、森林地帶的野狗、源二郎池滑落池中。移動到新區域也會做一次找人判定。原地探索找到新物品或遇到事件時，獲得 1 點經驗。<br>
       <b>物品</b>：基本 6 格，裝備攜行用腰包後可用 10 格。在所持品表按「裝備」或「換裝」來更換武器或防具，按「食用」吃掉一份食物。拖曳物品名稱旁的 ⠿ 可移動、交換或堆疊。將子彈拖到槍械可裝彈。可從指令區合成或丟棄物品。<br>
-      <b>回復</b>：不用做什麼，體力與耐力也會隨遊戲時間慢慢恢復（耐力每遊戲分鐘約 7.5、體力約 0.75；中毒時體力不自然恢復）。休息時更快：睡眠約每遊戲分鐘 22 耐力（約 13 遊戲分鐘睡滿），治療約每遊戲分鐘 4.5 體力，靜養兩者都回（只有診療所可以）。腹部負傷恢復減半，專心治療加倍。<span class="r">不到 4 遊戲分鐘就返回是沒有效果的</span>，省耐模式啟用時，耐力消耗減半（奇數向上取整，不改變時間速度）。休息中會即時顯示可回復量，結束休息時入帳。睡覺時非常容易被偷襲。受傷後會出現「應急治傷」（50 耐力）。<br>
-      <b>特殊</b>：行動方針、隊伍、個人資料；在分校和廢校可以進福利社（錢只能靠殺人拿；部分商品要第 N 次禁區後才上架）。福利社賣的食物一般沒有毒。烹飪社、茶道社及佩戴毒物判定指南的玩家可以檢查毒物（耗耐力 30）。檢查後可點所持品名稱旁的 ⓘ 看該格結論。所有食物（含體耐雙回）都可以檢查；有些特殊物品無法驗。烹飪社、茶道社的下毒傷害為兩倍。身上有行動PC 就能駭入（資訊社成功率最高）。
+      <b>回復</b>：不用做什麼，體力與耐力也會隨遊戲時間慢慢恢復（耐力每遊戲分鐘約 7.5、體力約 0.75；中毒時體力不自然恢復）。休息時更快：睡眠約每遊戲分鐘 22 耐力（約 13 遊戲分鐘睡滿），治療約每遊戲分鐘 4.5 體力，靜養兩者都回（只有診療所可以）。腹部負傷恢復減半，專心治療加倍。<span class="r">不到 4 遊戲分鐘就返回是沒有效果的</span>，省耐模式啟用時，耐力消耗減半（奇數向上取整，不改變時間速度）。休息中會即時顯示可回復量，結束休息時入帳。睡覺時非常容易被偷襲。受傷後會出現「應急治傷」（基礎耐力 50，可減免）。<br>
+      <b>特殊</b>：行動方針、隊伍、個人資料；在分校和廢校可以進福利社（錢只能靠殺人拿；部分商品要第 N 次禁區後才上架）。福利社賣的食物一般沒有毒。烹飪社、茶道社在背包、探索與搜屍時直接看到食物有毒或無毒，不必耗耐力；其他社團要佩戴毒物判定指南並主動檢查（基礎耗耐 30）。部分特殊物品仍無法驗。烹飪社、茶道社可直接從「特殊 → 下毒（不耗道具）」選未下毒的背包食物，不消耗毒藥或耐力；毒傷為兩倍，成功下毒或合成食物經驗 +10。兩社可從「特殊 → 製作解毒劑」消耗一份無毒的水，製成一份解毒劑。
       <h2>耐力</h2>耐力不夠就不能移動、探索，連攻擊都需要耐力。耐力是一切的本錢——吃得越多、睡得越安穩，能打的架就越多。
       <h2>戰鬥</h2>發現對方後，依先制判定（基本方針＋天氣）決定是你先出手，還是被對方偷襲。被攻擊的一方有一半機率反擊（專心治療、逃跑狀態不反擊），但<b>武器距離</b>要對得上：近戰（毆、劍、沒子彈的槍或弓）是近距離、投擲和有子彈的槍或弓是中距離、爆裂物是遠距離；距離不同就「不能反擊」。打倒對方可以拿走他的資金，也可以逐件拿取戰利品，拿夠了按「離開」。<br>
-      武器分 <b>毆、槍、劍、投、爆</b> 五系（原版）加上本作新增的 <b>弓</b>，每系熟練度分開計算（弓的熟練度是投、槍熟練度的平均）。每次攻擊（不論命中）該系熟練 +1；熟練每 20 點傷害倍率提高一級（0.9→1.15）。本版有隱藏幸運值。暴擊必定造成隨機部位負傷。命中暴擊會提高傷害、加倍磨損防具，並公布在進行狀況。未命中也可能擦中。高傷害暴擊若致命，物品會散落在當地。<br>
+      武器分 <b>毆、槍、劍、投、爆</b> 五系（原版）加上本作新增的 <b>弓</b>，每系熟練度分開計算（弓的熟練度是投、槍熟練度的平均）。每次攻擊該系基礎熟練 +1，命中通常得 1 點經驗（依等級差浮動；擊倒另加 1 點）；體育社團使用專精武器命中時，該系熟練與命中經驗加倍。裝彈的弓例外：投、槍熟練各 +1，命中經驗不加倍。熟練每 20 點傷害倍率提高一級（0.9→1.15）。本版有隱藏幸運值。暴擊必定造成隨機部位負傷。命中暴擊會提高傷害、加倍磨損防具，並公布在進行狀況。未命中也可能擦中。高傷害暴擊若致命，物品會散落在當地。<br>
       投系與裝了彈藥的弓攻擊必定命中。其他武器以基礎命中判定（空手與毆系 70%、劍系 80%、有彈槍與爆系 50%、無彈槍與無彈藥的弓 80%），熟練度每 20 點加 1 個百分點，頭傷扣 20 個百分點，另計社團修正。弓道社與射擊社的槍系基礎命中 +25 個百分點，空手道社與格鬥社的毆系和空手基礎命中 +25 個百分點。爆系傷害以武器效值與爆系熟練度為基礎，無視角色防禦，仍扣除防具效值。投系武器效值照算，角色基本攻擊只計一半。傷害無視防具，仍扣除角色防禦，每次命中會磨損可消耗的防具。<br>
       傷害大約是（武器攻擊＋攻擊力）× 方針、地形、天氣倍率 × 熟練倍率（0.9～1.15）減掉對方的防禦，再取一半到全部。所以剛開學拿十手打人通常只有 1 點，等級、熟練度和好武器疊起來才會越打越痛。<span class="small">（本作把一局壓縮在 3 小時：公式算出的傷害（含最低 1 點）再 ×3，相當於大家的體力池縮小；原版一局要跑好幾天。）</span><br>
       防具相剋（2004 官方規則）：只有名稱含「防彈」的防具有剋制——被槍打中時 70% 機率傷害降為 1/10；被劍砍中時 70% 機率傷害 +50%。其他防具沒有剋制。<br>
@@ -906,13 +911,13 @@
       <b>應戰方針</b>（被攻擊時，BR1.19 TACTGET2）：通常／攻擊重視（攻×1.4、防×0.6）／防禦重視（攻×0.6、防×1.4、較易被發現）／隱密行動（攻×0.6、防×0.4、不易被發現）／專心治療（回復兩倍、防×0.6、不反擊）／逃跑狀態（防×0.8、不反擊，所在地變禁區時自動逃走）。<span class="r">隱密應戰被偷襲時非常脆弱。</span>
       <h2>禁區</h2>22:00 起每 2 小時增加禁區（22:00、00:00、02:00、04:00、06:00，第一波含分校）。公告那一刻還在禁區裡的人頸環爆炸。隔天 08:00 全島成為禁區，還有兩人以上活著就全滅。
       <h2>天氣與地區</h2>天氣在每次禁區公告時改變（BR1.19 的 10 種天氣：快晴、晴、變陰、雨、豪雨、台風、雷雨、雪、霧、濃霧），影響攻擊、防禦、發見與先制。地區修正依共筆玩家推估（攻、防、被探率；沒有共筆資料的地區用 BR1.19 地區碼）：北方海角攻↑防↓（被打最痛）、南方海角攻↑且容易被發現、北村住宅街／郵局／燈塔防↑、隧道攻↑、森林地帶攻↑防↓；神社、燈塔、寺院、源二郎池較不容易被發現。
-      <h2>社團</h2>${D.CLUBS.map(c => `<b>${c.n}</b>：${c.note}`).join('<br>')}
+      <h2>社團</h2>${D.CLUBS.map(c => `<b>${c.n}</b>：${D.clubNote(c)}`).join('<br>')}<br><b>原著角色指定</b><br>${D.BR_CLUBS.map(c => `<b>${c.n}</b>：${D.clubNote(c)}`).join('<br>')}<br>靜態社團（資訊、化學、烹飪、茶道）：只在原地探索時，新道具發現機率相對增加 33%（最高 100%）；移動、找人、搜屍、拾取地上舊物機率不變。發現新道具仍是探索經驗 +1。<br>體育社團的耐力扣除以原消耗 × ${D.SPORT_STAMINA_PAY}% 計，省耐模式再乘 0.5，最後才無條件進位；耐力上限不變。
       <h2>合成</h2>在指令區按「合成」選材料（所持品裡有配方的材料會被預填）。<br>${recipeHtml()}
       <h2>特殊事件</h2>
-      <b>死亡筆記本</b>：第一次禁區公告之後，探索撿到東西時約 2% 會是「■DeathNote■」（每局最多 3 本）。蘋果（約 1.2%）＋■DeathNote■ 可以合成「★DeathNote★」。使用時抽一個事件：寫同學致死 70%、寫到自己 15%、寫板持金發 10%、寫總統 5%；★DeathNote★ 是 70／0／10／20（不會寫到自己）。寫了金發：他當場倒下，禁區永久解除，解除碼留在屍體上並開始 6 小時倒數。寫了總統：這局之後政府系統變得空無一人（見「政策改變」「蠅之王」）。<br>
+      <b>死亡筆記本</b>：第一次禁區公告之後，探索撿到東西時約 2% 會是「■DeathNote■」（每局最多 3 本；有夜神月登場的場次，全地圖不會出現這種筆記本）。蘋果（約 1.2%）＋■DeathNote■ 可以合成「★DeathNote★」。使用時抽一個事件：寫同學致死 70%、寫到自己 15%、寫板持金發 10%、寫總統 5%；★DeathNote★ 是 70／0／10／20（不會寫到自己）。寫了金發：他當場倒下，禁區永久解除，解除碼留在屍體上並開始 6 小時倒數。寫了總統：這局之後政府系統變得空無一人（見「政策改變」「蠅之王」）。<br>
       <b>總統病逝</b>：每局有 25% 在第一次禁區公告時傳出總統病逝，金發與大人們撤離，之後的駭入也不再有政府部隊。公頻偶爾會流傳總統的消息，總統已死的局傳聞內容也會跟著改變。<br>
       <b>假金發與假解除碼</b>：第 2 波禁區公告後（顯示 00:00 起），如果還沒駭入、真金發沒死、總統也沒死，廢校會出現一名假金發，身上帶著假的「程式解除碼」。打倒他也拿得到。使用假解除碼不會逃脫：真金發與政府部隊登場清場，禁區全部解除，真金發一開始就處於燃燒生命狀態。
-      <h2>駭入與解除碼</h2>行動電話＋PowerBook 合成「行動PC」，用「電池」或「雷達用電池」充電（每顆 +5 格）。每次按下去馬上判定、耗 1 格電。原站共筆：資訊社約 1/4 成功，其他社團約 1/9，<span class="r">每個整點的前 4 分鐘（XX:00–XX:03）一定失敗</span>。原版的風險也在：約 5% 機率機材損壞，其中一成頸環當場爆炸（政府的處刑）。PowerBook、行動電話有人在轉學時就分配到，不然就四處找；第二次禁區後福利社也有賣（各 2000 元，電池 1000 元）。<br>
+      <h2>駭入與解除碼</h2>行動電話＋PowerBook 合成「行動PC」，用「電池」或「雷達用電池」充電（每顆 +5 格）。每次按下去馬上判定、耗 1 格電。資訊社成功率 100%，不受整點限制、不會弄壞行動PC。其他社團約 1/9，<span class="r">每個整點的前 4 分鐘（XX:00–XX:03）一定失敗</span>，仍有機材損壞及政府處刑的風險。PowerBook、行動電話有人在轉學時就分配到，不然就四處找；第二次禁區後福利社也有賣（各 2000 元，電池 1000 元）。<br>
       成功後所有禁區解除，<span class="r">維持距下一個 4 小時節點（00:00／04:00／08:00）剩餘時間的兩倍，最長 8 小時</span>。時限一到，禁區立刻全部恢復，還待在裡面的人頸環爆炸。金發倒下則禁區永久解除，不再恢復。政府方依 BR1.19 名單出現：板持金發＋監察員 4 名守在分校，兵士 15 名分散在其他地區；裝備照原站共筆（板持金發：氫粒子水槍、青山西裝…；監察員：A式突擊步槍、高級軍服…；兵士：B式突擊步槍、軍服）。能力值與裝備效果依難度縮放。他們不會主動找人，但被發現時會應戰或先開槍。老師、監察員、兵士的防具耐久依序為 25、15、10，每次命中都會磨損。板持金發偶爾會「燃燒生命」，體力減半，簡單與普通難度的該擊攻擊力倍率為 2，困難為 4。在駭入失效前打倒板持金發，取得「程式解除碼」並使用，所有存活者就一起逃出（駭客勝利，流程見「結局」）。七原秋也等原作同學若仍存活，會響應駭入廣播，向分校集結並攻擊政府方。在分校遇到監察員或板持金發時進入一對一決鬥，島上時間暫停；在場響應的同學與隊友提供聲援，每人提高傷害 4%、降低對手命中 3 個百分點，最多計 5 人。你和政府方交戰時，同一區的隊友和想反抗的同學也可能衝上來幫忙，有人會趁亂背刺。駭入時限內沒人打倒金發，時限一到政府人員撤離（留下裝備），禁區立刻恢復。
       ${eggHtml()}
       <h2>贏的訣竅</h2>原版的老手都知道：滾雪球。守在人會經過的地方偷襲新手、搶他們的麵包和水；或是在池塘一直挖罐頭補耐力。耐力越多→能打越多架→熟練度和等級越高→越容易一擊斃命→搶到更多東西。
@@ -1202,6 +1207,8 @@
     if (v === 'back' && sub !== 'rest') { sub = sub === 'shopcat' ? 'shop' : null; return after(); }
     switch (sub) {
       case 'poison': if (v === null) return toast('請選擇食物'); C.use(S, subArg, +v); sub = null; break;
+      case 'brew-antidote': if (v === null) return toast('請選擇無毒的水'); C.brewAntidote(S, +v); sub = null; break;
+      case 'clubpoison': if (v === null) return toast('請選擇未下毒的食物'); C.clubPoison(S, +v); sub = null; break;
       case 'drop': if (v === null) return toast('請選擇物品'); C.drop(S, +v); sub = null; break;
       case 'combine': C.combine(S, [+val('c1'), +val('c2'), +val('c3')]); sub = null; break;
       case 'organize': C.organize(S, +val('o1'), +val('o2')); sub = null; break;
