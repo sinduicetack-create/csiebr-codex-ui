@@ -697,7 +697,7 @@
     });
     h += '</table>';
     if (!S) return `<div class="wrap"><h1 class="ttl">會場簡易地圖</h1>${nav()}<div class="page">${mapDestinationDetails()}${h}</div></div>`;
-    const sch = S.sched.map((w, k) => !restoring && k >= S.wave ? `${B.clock(S, B.waveTime(S, k)).slice(0, 5)}：${w.map(i => D.AREAS[i].n).join(' ')}` : '').filter(Boolean).join('<br>');
+    const sch = S.sched.map((w, k) => !restoring && k >= S.wave && Number.isFinite(B.waveTime(S, k)) ? `${B.clock(S, B.waveTime(S, k)).slice(0, 5)}：${w.map(i => D.AREAS[i].n).join(' ')}` : '').filter(Boolean).join('<br>');
     return `<div class="wrap"><h1 class="ttl">會場簡易地圖</h1>${nav()}${localForbiddenWarning()}<div class="page">以下為本島全圖。<span class="r">紅色 ✕</span> 為現行禁區，<span class="upcoming-forbidden">紅色 ⚠</span> 為即將生效的禁區，綠框是你的位置。${S.radar ? '<br><span class="b">藍字為最近一次雷達掃描的人數（10 分鐘內有效）。</span>' : ''}
       ${mapDestinationDetails()}${h}<div id="map-hover" class="map-hover">${mapHoverHint()}</div><b>現在的禁止區域：</b>${S.forb.map(i => D.AREAS[i].n).join(' ') || '無'}<br><b>${restoring ? '即將恢復的禁區' : '下一波禁止區域'}：</b>${upcomingAreaList(nx)}<br><b>今後的禁止區域：</b><br>${sch || '無'}
       ${B.hackActive(S) ? '<div class="warn">系統被駭入中：所有禁區暫時解除。時間結束後會恢復。</div>' : ''}</div></div>`;
@@ -749,10 +749,14 @@
       ${L.map(([v, t]) => `<details><summary>${v}</summary><p>${t}</p></details>`).join('')}
       </div></div>`;
   }
+  // 總統已死（開局病逝或死亡筆記本事件 4）：大人們都不在了，廣播沒有人，進行狀況的金發頭像改成 NO SIGNAL（t577u）
+  const signalLost = s => !!(s && s.dnPresident);
+  const broadcasterPor = s => signalLost(s) ? porImg(FACE('i_nosignal'), 'm', 'NO SIGNAL') : porImg(FACE('i_sakamochi'), 'm', '板持');
   function teacherNewsLine(s) {
     if (s.final?.winner === 'escape' || s.over?.type === 'escape') {
       return '……喂？聽得到嗎？快把廣播切回來！……（訊號中斷）';
     }
+    if (signalLost(s)) return '……（沒有訊號。廣播裡沒有任何人在說話。）';
     if ((s.final && s.final.winner === null) || s.over?.type === 'none') {
       return '一個都沒活下來？連優勝者都沒有，真無趣。今天就到這裡吧。';
     }
@@ -795,7 +799,7 @@
 
   function newsView() {
     const { areas: nx, restoring } = upcomingForbidden();
-    const sch = S.sched.map((w, k) => !restoring && k >= S.wave ? `<span class="g">${B.hm(S, B.waveTime(S, k))}</span>：${w.map(i => D.AREAS[i].n).join(' ')}` : '').filter(Boolean).join('　');
+    const sch = S.sched.map((w, k) => !restoring && k >= S.wave && Number.isFinite(B.waveTime(S, k)) ? `<span class="g">${B.hm(S, B.waveTime(S, k))}</span>：${w.map(i => D.AREAS[i].n).join(' ')}` : '').filter(Boolean).join('　');
     const all = sub === 'allnews';
     const events = S.news.filter(newsMatches);
     const feed = events.reverse().slice(0, all ? undefined : 60)
@@ -803,7 +807,7 @@
     const filters = [['all','全部'], ['broadcast','廣播'], ['death','死亡'], ['hack','駭入']].map(([id, label]) =>
       `<button type="button" class="quick-btn" data-act="news-filter" data-value="${id}" aria-pressed="${newsFilter === id}">${label}</button>`).join('');
     return `<div class="wrap"><h1 class="ttl">進行狀況</h1>${nav()}${localForbiddenWarning()}<div class="page">
-      <div class="small newsq">${porImg(FACE('i_sakamochi'), 'm', '板持')}『${esc(teacherNewsLine(S))}』</div>
+      <div class="small newsq">${broadcasterPor(S)}『${esc(teacherNewsLine(S))}』</div>
       <b class="g">現在的天氣狀況</b> ${weatherName('weather-news')}<br><b class="g">現在的禁止區域</b> ${S.forb.map(i => D.AREAS[i].n).join(' ') || '無'}<br><b class="g">${restoring ? '即將恢復的禁區' : '下次的禁止區域'}</b> ${upcomingAreaList(nx)}<br>${sch}
       ${spectatorSummary()}
       <hr><div class="touch-actions" role="group" aria-label="事件篩選">${filters}</div>
@@ -975,6 +979,8 @@
   }
   // 結局文字：短句置中逐行；會折行的長句（.long）是靠左的段落區塊，後面不再補 <br>
   const joinEnding = arr => arr.map((x, i) => x.startsWith('<div class="long">') ? x : x + (i < arr.length - 1 ? '<br>' : '')).join('');
+  // 結局排版：每個以「。」結尾的句子換到下一行（。後面緊跟的 」』）) 留在同一行）；只改顯示，不動劇情文字
+  const splitSentences = x => String(x).replace(/(。+[」』）)]*)(?=\S)/g, '$1\n').split('\n');
   function brEnding(kind, p, noCredits) {
     const E = (typeof window !== 'undefined' && window.BR_ENDINGS) || null;
     const EN = (D.STORY && D.STORY.endings && D.STORY.endings[kind]) || (E && E[kind]); if (!EN) return '';
@@ -988,7 +994,7 @@
       : { NAME: nm, ALLIES: allies, N: String(others + 1), R: String(S.round), TIME: B.clockCn(S, (S.over && S.over.t) ?? (S.final && S.final.t) ?? S.gt), COUP_CAUSE: B.coupCause(S), COUP_JOKE: B.coupJoke(S), LIGHT_PRAISE: B.lightPraise(p) };
     const sub = line => line.replace(/\{STORY:([a-z0-9_.]+)\}/g, (marker, key) => (D.STORY && D.STORY[key]) ?? marker).replace(/\{([A-Z_]+)\}/g, (marker, key) => parts[key] ?? marker);
     let right = false; const main = [], tail = [];
-    for (const l of EN.lines) { if (l === '@@RIGHT@@') { right = true; continue; } (right ? tail : main).push(...sub(l).split('\n').map(x => x.length > 40 ? `<div class="long">${esc(x)}</div>` : esc(x))); }
+    for (const l of EN.lines) { if (l === '@@RIGHT@@') { right = true; continue; } (right ? tail : main).push(...sub(l).split('\n').flatMap(splitSentences).map(x => x.length > 40 ? `<div class="long">${esc(x)}</div>` : esc(x))); }
     return `<div class="br-ending"><div class="headline r" style="font-size:1.8em;font-weight:bold">${esc(EN.title)}</div>
       <div class="story" style="text-align:center;line-height:1.8">${joinEnding(main)}</div>
       ${tail.length ? `<div style="text-align:right;margin-top:1em">${joinEnding(tail)}</div>` : ''}${noCredits ? '' : `<hr>
@@ -1622,7 +1628,7 @@
       view = 'front';
     }
   }
-  window.__br = { get S() { return S; }, set S(v) { S = v; }, get meta() { return meta; }, recordWin, render, por, statusPanel, eggPortrait, previewHtml, eggPreviewSrc, porPreview, ruleView, updatesView, go: v => { view = v; if (view === 'game' && (!S || S.over)) view = S ? 'end' : 'front'; render(); } };
+  window.__br = { get S() { return S; }, set S(v) { S = v; }, get meta() { return meta; }, recordWin, render, por, statusPanel, eggPortrait, previewHtml, eggPreviewSrc, porPreview, ruleView, updatesView, newsView, teacherNewsLine, splitSentences, brEnding, go: v => { view = v; if (view === 'game' && (!S || S.over)) view = S ? 'end' : 'front'; render(); } };
   render();
   setInterval(loop, 250);
 })();

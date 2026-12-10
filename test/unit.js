@@ -1146,4 +1146,29 @@ const newsHas = (s, txt) => s.news.some(n => JSON.stringify(n).includes(txt.slic
     ok(txt.includes(S3['bow.swing.empty.sling']) && S3['bow.swing.empty.bow'].includes('奇怪的棍子') && S3['bow.break.2'].includes('斷成兩截'), '沒彈藥的彈弓揮擊顯示 bow.swing.empty.sling；其他弓／斷掉句存在'); }
   { const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'engine.js'), 'utf8'); ok(!src.includes('斷掉了！`') && src.includes('壞掉了！${story(\'bow.break.2\')}'), '弓壞掉訊息改為「{武器名} 壞掉了！」＋bow.break.2'); }
 }
+// t577u：NO SIGNAL 頭像、時間表 NaN、結局每句換行
+{ const fe = () => ({ style: {}, className: '', textContent: '', innerHTML: '', classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, appendChild() {}, append() {}, remove() {}, setAttribute() {}, addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } });
+  const fd = { addEventListener() {}, querySelector() { return fe(); }, querySelectorAll() { return []; }, getElementById() { return fe(); }, createElement: fe, hidden: false, body: fe(), head: fe(), documentElement: fe() };
+  const w3 = { BR: B, BRDATA: B.D, addEventListener() {}, location: { search: '', hash: '' }, scrollTo() {}, matchMedia() { return { matches: false, addEventListener() {} }; }, innerWidth: 1200, innerHeight: 800 };
+  const st3 = {}; const ls3 = { getItem: k => (k in st3 ? st3[k] : null), setItem: (k, v) => { st3[k] = String(v); }, removeItem: k => { delete st3[k]; } };
+  let UI3 = null; try { (new Function('window', 'document', 'localStorage', 'navigator', require('fs').readFileSync(require('path').join(__dirname, '..', 'ui.js'), 'utf8'))(w3, fd, ls3, { userAgent: 'node' })); UI3 = w3.__br; } catch (e) { ok(false, 'ui.js 載入失敗(t577u)：' + e.message); }
+  const face = require('fs').existsSync(require('path').join(__dirname, '..', 'img/orig/face/i_nosignal.jpg'));
+  const sz = f => { const b = require('fs').readFileSync(f); for (let i = 2; i < b.length - 9; i++) if (b[i] === 0xFF && [0xC0, 0xC1, 0xC2].includes(b[i + 1])) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; return null; };
+  const ns = sz(require('path').join(__dirname, '..', 'img/orig/face/i_nosignal.jpg')), sk = sz(require('path').join(__dirname, '..', 'img/orig/face/i_sakamochi.jpg'));
+  ok(face && ns[0] === sk[0] && ns[1] === sk[1], 'NO SIGNAL 頭像存在，尺寸與金發頭像相同（' + ns.join('x') + '）');
+  if (UI3) {
+    { const s = fresh({ seed: 71 }); UI3.S = s; let h = UI3.newsView(); ok(h.includes('i_sakamochi') && !h.includes('i_nosignal'), '總統還活著：進行狀況顯示金發頭像');
+      s.dnPresident = true; h = UI3.newsView(); ok(h.includes('i_nosignal') && !h.includes('i_sakamochi') && h.includes('沒有訊號'), '總統死亡後：進行狀況改成 NO SIGNAL 頭像與無訊號口白'); 
+      s.hack = { by: 0, start: 0, until: 1e9, saved: [], over: false, done: false }; h = UI3.newsView(); ok(h.includes('i_nosignal'), '總統死亡後駭入：仍是 NO SIGNAL'); }
+    { const s = fresh({ seed: 72 }); UI3.S = s; let h = UI3.newsView(); ok(!/NaN/.test(h) && /\d+時\d+分/.test(h), '一般狀態：時間表正常、沒有 NaN');
+      s.noZones = true; s.forb = []; h = UI3.newsView(); ok(!/NaN/.test(h) && !h.includes('燈塔 ') || !/NaN/.test(h), '禁區永久解除（noZones）：時間表沒有 NaN');
+      ok(!/NaN|Infinity/.test(UI3.newsView()) && !UI3.newsView().includes('<span class="g">') , 'noZones：整排時間表隱藏');
+      const s2 = fresh({ seed: 73 }); UI3.S = s2; s2.hack = { by: 0, start: 0, until: s2.gt + 1e6, saved: [], over: false, done: false }; s2.forb = []; ok(!/NaN/.test(UI3.newsView()), '駭入進行中：時間表沒有 NaN'); }
+    ok(JSON.stringify(UI3.splitSentences('甲。乙。丙')) === JSON.stringify(['甲。', '乙。', '丙']) && JSON.stringify(UI3.splitSentences('「好。」他說。')) === JSON.stringify(['「好。」', '他說。']) && JSON.stringify(UI3.splitSentences('……。」再來')) === JSON.stringify(['……。」', '再來']) && JSON.stringify(UI3.splitSentences('最後。')) === JSON.stringify(['最後。']) && UI3.splitSentences('It is over.').length === 1, '每句「。」換行：。」不拆開、句尾不多換行、英文不受影響');
+    { const s = fresh({ seed: 74 }); UI3.S = s; s.over = { type: 'escape', t: s.gt, ending: 'coup' }; s.final = { winner: 'escape', ending: 'coup', t: s.gt, survivors: [s.pi], allies: [] }; s.dnSpecial = 'president'; s.dnPresident = true; s.dnPresidentBy = s.pi;
+      const h = UI3.brEnding('coup', B.P(s), true); const raw = B.D.STORY.endings.coup.lines.join('\n'); const stripped = h.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
+      const lines = h.replace(/<br>|<\/div>|<div[^>]*>/g, '\n').replace(/<[^>]+>/g, '').split('\n'); ok(h.includes('<br>') && lines.every(l => !/。(?![」』）)]*$)/.test(l.trim())), '政變結局：每個「。」後面都換行（行中不再有「。」）');
+      ok(B.D.STORY.endings.coup.lines.length > 0 && raw.includes('就像BR法本身就是個笑話'), '劇情文字本身沒有被改動（只改顯示）'); }
+  }
+}
 console.log(fails ? `${fails} FAILED` : 'ALL UNIT CHECKS PASSED'); process.exit(fails ? 1 : 0);

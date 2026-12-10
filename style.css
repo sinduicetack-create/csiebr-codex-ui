@@ -241,4 +241,4 @@ button.map-target:hover,button.map-target:focus-visible,button.map-target[aria-p
 .map-items{margin:6px 0}
 .map-items td.l{text-align:left}
 .map-items th{text-align:left}
-.br-ending .long{text-align:left;max-width:34em;margin:.35em auto}
+.br-ending .long{text-align:center;max-width:32em;margin:.1em auto;text-wrap:balance}
